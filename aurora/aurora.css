@@ -80,14 +80,14 @@ fieldset{border:0;padding:0;margin:0}legend{font-size:13px;font-weight:600;color
 .chatbox iframe{flex:1;border:0;width:100%}
 
 /* ===== cinematic layer ===== */
-.nav{position:fixed;left:0;right:0;top:0;background:transparent;border-bottom:1px solid transparent;transition:background .4s,border-color .4s,color .4s;color:#fff}
+.nav{position:fixed;left:0;right:0;top:29px;background:transparent;border-bottom:1px solid transparent;transition:background .4s,border-color .4s,color .4s;color:#fff}
 .nav .logo small,.nav nav a{color:rgba(255,255,255,.8)}.nav .btn.ghost{color:#fff;border-color:rgba(255,255,255,.6)}
-.nav.solid{background:rgba(247,243,236,.92);border-bottom-color:var(--line);color:var(--ink)}.nav.solid .logo small,.nav.solid nav a{color:var(--ink2)}.nav.solid .btn.ghost{color:var(--navy);border-color:var(--navy)}
+.nav.solid{top:0;background:rgba(247,243,236,.92);border-bottom-color:var(--line);color:var(--ink)}.nav.solid .logo small,.nav.solid nav a{color:var(--ink2)}.nav.solid .btn.ghost{color:var(--navy);border-color:var(--navy)}
 .demo{position:relative;z-index:30}
 .hero{position:relative;display:block;max-width:none;margin:0;padding:0;min-height:100svh;color:#fff;overflow:hidden;background:#0E1B2B}
-.hero-vid,.final-vid{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform:scale(1.06);animation:kb 22s ease-in-out infinite alternate}
+.hero-vid,.final-vid{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;filter:brightness(1.35) saturate(1.1);transform:scale(1.06);animation:kb 22s ease-in-out infinite alternate}
 @keyframes kb{to{transform:scale(1.16) translateY(-1.5%)}}
-.hero-shade{position:absolute;inset:0;background:linear-gradient(90deg,rgba(9,18,30,.88) 0%,rgba(9,18,30,.55) 48%,rgba(9,18,30,.15) 100%),linear-gradient(0deg,rgba(9,18,30,.7),transparent 40%)}
+.hero-shade{position:absolute;inset:0;background:linear-gradient(90deg,rgba(9,18,30,.82) 0%,rgba(9,18,30,.4) 50%,rgba(9,18,30,0) 100%),linear-gradient(0deg,rgba(9,18,30,.55),transparent 35%)}
 .hero-in{position:relative;z-index:2;display:grid;grid-template-columns:1.15fr .85fr;gap:40px;align-items:center;min-height:100svh;padding:120px clamp(16px,5vw,72px) 80px;max-width:1360px;margin:0 auto}
 @media (max-width:960px){.hero-in{grid-template-columns:1fr}.hero-cards{display:none}}
 .hero .eyebrow{color:var(--gold)}.hero h1{color:#fff;font-size:clamp(48px,7.2vw,104px)}.hero h1 em{color:var(--gold)}

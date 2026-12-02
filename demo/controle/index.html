@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Centro de Controle · Aurora (demonstração)</title>
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#050608">
+<link rel="icon" type="image/png" sizes="32x32" href="/assets/favicon-32.png">
+<link rel="stylesheet" href="/contagem/style.css">
+<link rel="stylesheet" href="/qdn/style.css">
+<link rel="stylesheet" href="/demo/controle/controle.css">
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="/"><img src="/assets/logo.webp" alt="" width="30" height="31"><span>OPENFRAME</span><i aria-hidden="true">·</i><span class="qdn">CENTRO DE CONTROLE</span></a>
+  <span class="mono live-tag"><i class="live"></i>AURORA HOME SERVICES · EMPRESA FICTÍCIA · AO VIVO</span>
+</header>
+
+<section class="gate-in" id="gate" hidden>
+  <form id="login" class="box">
+    <p class="mono gold">ACESSO DO DONO</p>
+    <label for="pw">Senha do Painel</label>
+    <input id="pw" type="password" autocomplete="current-password">
+    <button class="btn btn-gold" type="submit">ENTRAR</button>
+    <p class="form-msg" id="lmsg"></p>
+  </form>
+</section>
+
+<main class="ctl" id="app" hidden>
+  <section class="kpis-ctl">
+    <div><span class="mono">CONVERSAS</span><b id="kConv">0</b></div>
+    <div><span class="mono">ORÇAMENTOS ENVIADOS</span><b id="kOrc">0</b></div>
+    <div><span class="mono">VALOR ORÇADO</span><b id="kVal">$0</b></div>
+    <div><span class="mono">AGENDADOS</span><b id="kAg">0</b></div>
+    <div class="hot"><span class="mono">PRECISAM DE VOCÊ</span><b id="kPend">0</b></div>
+    <aside class="qr-mini"><img src="/demo/qr.png" alt="QR code" width="96" height="96"><p class="mono">SEJA UM CLIENTE<br><b>studioopenframe.com/demo</b></p></aside>
+  </section>
+
+  <div class="grid">
+    <section class="panel alerts">
+      <h2 class="mono">SITUAÇÕES QUE PRECISAM DE VOCÊ</h2>
+      <div id="alerts"></div>
+      <p class="calm mono" id="calm">NENHUMA PENDÊNCIA · A OPERAÇÃO SEGUE EM SEGUNDO PLANO</p>
+    </section>
+    <section class="panel convs">
+      <h2 class="mono">ATENDIMENTOS EM ANDAMENTO <span class="dim">· RESUMO EM PORTUGUÊS</span></h2>
+      <ol id="convs"></ol>
+      <p class="calm mono" id="noconv">AGUARDANDO O PRIMEIRO CLIENTE · ESCANEIE O QR CODE</p>
+    </section>
+    <section class="panel feed">
+      <h2 class="mono">REGISTRO DA OPERAÇÃO</h2>
+      <ol class="cc-log" id="feed"></ol>
+    </section>
+  </div>
+
+  <dialog id="dlg">
+    <div class="dlg-head"><b id="dTitle"></b><button type="button" class="btn btn-line sm" id="dClose">FECHAR</button></div>
+    <div class="dlg-chat" id="dChat"></div>
+  </dialog>
+
+  <footer class="ctl-foot mono dim"><span>STUDIO OPENFRAME · DEMONSTRAÇÃO COM EMPRESA FICTÍCIA</span><button type="button" class="btn btn-line sm" id="reset">ZERAR DEMONSTRAÇÃO</button></footer>
+</main>
+<script src="/demo/controle/controle.js" defer></script>
+</body>
+</html>

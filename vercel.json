@@ -75,6 +75,15 @@
           "value": "noindex, nofollow"
         }
       ]
+    },
+    {
+      "source": "/demo(.*)",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow"
+        }
+      ]
     }
   ],
   "rewrites": [
@@ -104,6 +113,9 @@
       "maxDuration": 60
     },
     "api/simular.js": {
+      "maxDuration": 60
+    },
+    "api/demo.js": {
       "maxDuration": 60
     }
   }

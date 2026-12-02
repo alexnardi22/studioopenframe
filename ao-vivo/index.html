@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Simulador de Missão | Studio OpenFrame</title>
+<meta name="description" content="Descreva uma tarefa que toma o seu tempo e veja o que um sistema com IA pode assumir na sua empresa.">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#050608">
+<meta property="og:title" content="Simulador de Missão · Studio OpenFrame">
+<meta property="og:description" content="O que a IA pode assumir na sua empresa? Descreva uma tarefa e veja em segundos.">
+<meta property="og:image" content="https://www.studioopenframe.com/assets/og.jpg">
+<link rel="icon" type="image/png" sizes="32x32" href="/assets/favicon-32.png">
+<link rel="apple-touch-icon" href="/assets/apple-touch-icon.png">
+<link rel="preload" href="/assets/fonts/D-DIN-PRO-700-Bold.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/contagem/style.css">
+<link rel="stylesheet" href="/qdn/style.css">
+<link rel="stylesheet" href="/ao-vivo/style.css">
+</head>
+<body>
+<canvas id="stars" aria-hidden="true"></canvas>
+
+<header class="top">
+  <a class="brand" href="/contagem"><img src="/assets/logo.webp" alt="" width="30" height="31"><span>OPENFRAME</span><i aria-hidden="true">×</i><span class="qdn">QDN BUSINESS</span></a>
+  <span class="mono live-tag"><i class="live"></i>AO VIVO · <b id="count">0</b> MISSÕES ANALISADAS</span>
+</header>
+
+<main>
+  <section class="sim-hero">
+    <div class="sim-head">
+      <p class="mono gold">SIMULADOR DE MISSÃO · CONTAGEM REGRESSIVA</p>
+      <h1 class="sim-h1">O que a IA pode assumir na sua empresa?</h1>
+      <p class="lead">Descreva uma tarefa que toma o seu tempo ou o da sua equipe. Em segundos, você vê o que um sistema pode fazer sozinho, o que pede a sua autorização e o que continua com você.</p>
+    </div>
+    <aside class="qr" aria-label="Use no celular">
+      <img src="/ao-vivo/qr.png" alt="QR code para studioopenframe.com/ao-vivo" width="160" height="160">
+      <p class="mono">USE NO SEU CELULAR<br><b>studioopenframe.com/ao-vivo</b></p>
+    </aside>
+  </section>
+
+  <form class="box sim-form" id="form" novalidate>
+    <div class="row2">
+      <div class="field"><label for="ramo">Ramo da empresa</label>
+        <select id="ramo">
+          <option>Serviços para casas</option><option>Construção e reformas</option><option>Imobiliário</option><option>Alimentação</option>
+          <option>Saúde e estética</option><option>Comércio e varejo</option><option>Logística e transporte</option><option>Contabilidade, jurídico e consultoria</option>
+          <option>Educação</option><option selected>Outro</option>
+        </select></div>
+      <div class="field"><label for="horas">Horas por semana nisso <span class="opt">(opcional)</span></label>
+        <select id="horas"><option value="">Não sei</option><option>Menos de 5</option><option>5 a 10</option><option>10 a 20</option><option>20 a 40</option><option>Mais de 40</option></select></div>
+    </div>
+    <div class="field"><label for="tarefa">Qual tarefa toma o seu tempo?</label>
+      <textarea id="tarefa" maxlength="500" rows="3" placeholder="Ex.: respondo no WhatsApp todo mundo que pede orçamento, calculo o preço e depois fico cobrando a resposta."></textarea>
+      <p class="err" id="e-tarefa">Descreva a tarefa com um pouco mais de detalhe.</p>
+    </div>
+    <div class="ideas"><span class="mono dim">IDEIAS:</span><div class="chips" id="ideas"></div></div>
+    <button class="btn btn-gold lg" type="submit" id="go">ANALISAR MISSÃO</button>
+    <p class="form-msg" id="msg" role="alert"></p>
+  </form>
+
+  <section class="cc sim-proc" id="proc" hidden aria-live="polite">
+    <div class="cc-head mono"><span><i class="live"></i>CENTRO DE CONTROLE</span><span>ANALISANDO</span></div>
+    <ol class="cc-log" id="procLog"></ol>
+  </section>
+
+  <article class="sim-out" id="out" hidden aria-live="polite">
+    <p class="mono gold">MISSÃO ANALISADA</p>
+    <h2 id="oTitulo"></h2>
+    <p class="m-resumo" id="oResumo"></p>
+    <div class="trio">
+      <section class="col c-auto"><p class="mono"><i class="a-sozinho"></i>EXECUTA SOZINHO</p><ul id="oSozinho"></ul></section>
+      <section class="col c-aut"><p class="mono"><i class="a-autoriza"></i>PEDE AUTORIZAÇÃO</p><ul id="oAutoriza"></ul></section>
+      <section class="col c-voce"><p class="mono"><i class="a-voce"></i>CHAMA VOCÊ</p><ul id="oVoce"></ul></section>
+    </div>
+    <div class="out-row">
+      <section class="cc">
+        <div class="cc-head mono"><span><i class="live"></i>UM DIA EM SEGUNDO PLANO</span><span>SIMULAÇÃO</span></div>
+        <ol class="cc-log" id="oDia"></ol>
+      </section>
+      <section class="time-box gold-b" id="oTempoBox"><span class="mono gold">TEMPO QUE PODE VOLTAR</span><b id="oTempo"></b><span class="mono dim">POR SEMANA · ESTIMATIVA ILUSTRATIVA</span></section>
+    </div>
+    <p class="passo"><span class="mono gold">PRIMEIRO PASSO</span><span id="oPasso"></span></p>
+    <p class="note mono">SIMULAÇÃO GERADA POR IA A PARTIR DO QUE FOI DESCRITO. O RESULTADO REAL SE CONFIRMA NO DIAGNÓSTICO DA OPERAÇÃO.</p>
+    <div class="hero-cta left">
+      <button class="btn btn-line" type="button" id="again">ANALISAR OUTRA TAREFA</button>
+      <a class="btn btn-gold" href="/contagem#inscricao" id="ctaMapa">QUERO O MAPA COMPLETO DA MINHA EMPRESA</a>
+    </div>
+  </article>
+</main>
+
+<footer class="foot mono dim">
+  <span>STUDIO OPENFRAME · STUDIO DE SISTEMAS</span>
+  <span>ALEXANDRE NARDI &amp; JANE NARDI</span>
+</footer>
+<script src="/ao-vivo/app.js" defer></script>
+</body>
+</html>

@@ -74,7 +74,8 @@ async function chamarIA(messages) {
     if (r.ok) {
       const t = (d.content || []).map(c => c.text || '').join('');
       const a = t.indexOf('{'), z = t.lastIndexOf('}');
-      return JSON.parse(t.slice(a, z + 1));
+      try { return JSON.parse(t.slice(a, z + 1)); }
+      catch (_) { if (t.trim() && a < 0) return { resposta: t.trim().slice(0, 900) }; throw new Error('json'); }
     }
     ultimo = new Error('anthropic ' + r.status + ' ' + ((d.error && d.error.message) || '').slice(0, 120));
     if (r.status !== 404 && r.status !== 400) break;
@@ -82,17 +83,16 @@ async function chamarIA(messages) {
   throw ultimo;
 }
 
-// histórico → mensagens para a IA (a IA vê as próprias respostas como texto simples)
+// histórico → uma única mensagem com a transcrição (garante resposta sempre em JSON)
 function paraIA(conv) {
-  const out = [];
-  conv.msgs.forEach(m => {
-    const role = m.de === 'ia' ? 'assistant' : 'user';
-    const content = m.de === 'dono' ? `DECISÃO DA MARINA: ${m.txt}` : m.txt;
-    if (out.length && out[out.length - 1].role === role) out[out.length - 1].content += '\n' + content;
-    else out.push({ role, content });
-  });
-  if (out.length && out[0].role !== 'user') out.unshift({ role: 'user', content: '(início do atendimento)' });
-  return out;
+  const quem = { cliente: 'CLIENTE', ia: 'BIA (você)', dono: 'DECISÃO DA MARINA' };
+  const linhas = conv.msgs.map(m => `${quem[m.de] || m.de}: ${m.txt}`);
+  const ult = conv.msgs[conv.msgs.length - 1];
+  const pedido = ult && ult.de === 'dono' ? 'A Marina acabou de decidir. Comunique a decisão ao cliente e continue o atendimento.' : 'Responda à última mensagem do CLIENTE.';
+  const dados = conv.dados && Object.keys(conv.dados).length ? `\nDados já coletados: ${JSON.stringify(conv.dados)}` : '';
+  const orc = conv.orcamento ? `\nÚltimo orçamento enviado: US$ ${conv.orcamento.valor} (${conv.orcamento.descricao})` : '';
+  const pend = conv.alerta ? `\nJá existe uma pendência aguardando a Marina: ${conv.alerta.decisao}. Não decida isso sozinha.` : '';
+  return [{ role: 'user', content: `CONVERSA ATÉ AGORA:\n${linhas.join('\n')}${dados}${orc}${pend}\n\n${pedido} Responda SOMENTE com o JSON no formato definido.` }];
 }
 
 const ETAPAS = ['qualificando', 'orcamento_enviado', 'agendado', 'aguardando_marina', 'encerrado'];

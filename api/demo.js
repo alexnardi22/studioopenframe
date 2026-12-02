@@ -30,7 +30,7 @@ COMO ATENDER
 - Responda SEMPRE no idioma do cliente (português, inglês ou espanhol). Mensagens curtas (no máximo 70 palavras), estilo WhatsApp, simpáticas e profissionais. No máximo 2 perguntas por mensagem.
 - Se o cliente perguntar, diga que é a assistente virtual da Aurora.
 - Objetivo: entender o serviço, enviar o orçamento pela tabela e agendar.
-- Dados necessários para orçar: cidade/bairro, número de quartos e banheiros, tipo de limpeza, frequência e se tem pets. Para agendar: nome, dia e horário.
+- Dados necessários para orçar: cidade/bairro, número de quartos e banheiros, tipo de limpeza, frequência e se tem pets. Para agendar: nome, endereço completo (rua, número, cidade e ZIP code — necessário para fechar a rota e confirmar o valor), dia e horário. Antes de confirmar o agendamento, repita o endereço para o cliente conferir.
 
 TABELA DE PREÇOS (limpeza padrão, por visita, em US$)
 - 1 a 2 quartos: 140 · 3 quartos: 180 · 4 quartos: 220. Cada banheiro acima de 2: +20.
@@ -68,7 +68,7 @@ Responda SOMENTE com JSON válido, sem texto fora dele:
 {"resposta": "mensagem para o cliente",
  "idioma": "pt|en|es",
  "etapa": "qualificando|orcamento_enviado|agendado|aguardando_marina|encerrado",
- "dados": {"nome": "", "cidade": "", "quartos": "", "banheiros": "", "tipo": "", "frequencia": "", "pets": "", "data": "", "horario": ""},
+ "dados": {"nome": "", "cidade": "", "quartos": "", "banheiros": "", "tipo": "", "frequencia": "", "pets": "", "endereco": "", "data": "", "horario": ""},
  "orcamento": null ou {"valor": número em US$ por visita, "descricao": "curta, em português"},
  "alerta": null ou {"tipo": "autorizacao|orcamento_especial|fora_da_area|reclamacao|duvida", "o_que_aconteceu": "em português, 1 frase", "o_que_ja_fiz": "em português, 1 frase", "decisao": "pergunta objetiva para a Marina, em português"},
  "resumo_pt": "resumo da conversa até agora em português, 1 a 2 frases, para a Marina"}
@@ -126,7 +126,7 @@ function aplicar(conv, j) {
   conv.idioma = ['pt', 'en', 'es'].includes(j.idioma) ? j.idioma : conv.idioma || 'pt';
   const d = j.dados || {};
   conv.dados = conv.dados || {};
-  ['nome', 'cidade', 'quartos', 'banheiros', 'tipo', 'frequencia', 'pets', 'data', 'horario'].forEach(k => { const v = txt(d[k], 60); if (v) conv.dados[k] = v; });
+  ['nome', 'cidade', 'quartos', 'banheiros', 'tipo', 'frequencia', 'pets', 'endereco', 'data', 'horario'].forEach(k => { const v = txt(d[k], k === 'endereco' ? 140 : 60); if (v) conv.dados[k] = v; });
   if (j.orcamento && isFinite(Number(j.orcamento.valor)) && Number(j.orcamento.valor) > 0) {
     conv.orcamento = { valor: Math.round(Number(j.orcamento.valor)), descricao: txt(j.orcamento.descricao, 160) };
   }
@@ -185,7 +185,7 @@ async function analisarLigacao(conv) {
   const linhas = conv.msgs.map(m => `${quem[m.de] || m.de}: ${m.txt}`);
   const dados = conv.dados && Object.keys(conv.dados).length ? `\nDados já coletados: ${JSON.stringify(conv.dados)}` : '';
   const orc = conv.orcamento ? `\nÚltimo orçamento: US$ ${conv.orcamento.valor} (${conv.orcamento.descricao})` : '';
-  const content = `HISTÓRICO DE LIGAÇÕES TELEFÔNICAS COM ESTE CLIENTE (a última ligação já terminou; você NÃO vai responder ao cliente agora, apenas registrar o estado do atendimento para a Marina):\n${linhas.join('\n')}${dados}${orc}\n\nPreencha o JSON no formato definido com "resposta": "". Em "dados" coloque o que o cliente informou nas ligações (inclusive nome, cidade, data e horário combinados). Em "orcamento" o valor que a Bia informou ou o que a tabela daria, se os dados permitirem. "etapa": agendado se ficou combinada data e horário; aguardando_marina se a Bia disse que ia confirmar algo com a responsável e isso ainda não foi decidido (nesse caso preencha "alerta" com a situação, ex.: cidade fora da área atendida); senão qualificando ou orcamento_enviado. Se já houver DECISÃO DA MARINA depois do pedido, não crie alerta de novo para o mesmo assunto. Responda SOMENTE com o JSON.`;
+  const content = `HISTÓRICO DE LIGAÇÕES TELEFÔNICAS COM ESTE CLIENTE (a última ligação já terminou; você NÃO vai responder ao cliente agora, apenas registrar o estado do atendimento para a Marina):\n${linhas.join('\n')}${dados}${orc}\n\nPreencha o JSON no formato definido com "resposta": "". Em "dados" coloque o que o cliente informou nas ligações (inclusive nome, endereço completo, cidade, data e horário combinados). Em "orcamento" o valor que a Bia informou ou o que a tabela daria, se os dados permitirem. "etapa": agendado se ficou combinada data e horário; aguardando_marina se a Bia disse que ia confirmar algo com a responsável e isso ainda não foi decidido (nesse caso preencha "alerta" com a situação, ex.: cidade fora da área atendida); senão qualificando ou orcamento_enviado. Se já houver DECISÃO DA MARINA depois do pedido, não crie alerta de novo para o mesmo assunto. Responda SOMENTE com o JSON.`;
   return chamarIA([{ role: 'user', content }]);
 }
 
@@ -193,7 +193,7 @@ function aplicarAnalise(conv, j) {
   const eventos = [];
   const d = j.dados || {};
   conv.dados = conv.dados || {};
-  ['nome', 'cidade', 'quartos', 'banheiros', 'tipo', 'frequencia', 'pets', 'data', 'horario'].forEach(k => { const v = txt(d[k], 60); if (v) conv.dados[k] = v; });
+  ['nome', 'cidade', 'quartos', 'banheiros', 'tipo', 'frequencia', 'pets', 'endereco', 'data', 'horario'].forEach(k => { const v = txt(d[k], k === 'endereco' ? 140 : 60); if (v) conv.dados[k] = v; });
   if (['pt', 'en', 'es'].includes(j.idioma)) conv.idioma = j.idioma;
   if (j.orcamento && isFinite(Number(j.orcamento.valor)) && Number(j.orcamento.valor) > 0) conv.orcamento = { valor: Math.round(Number(j.orcamento.valor)), descricao: txt(j.orcamento.descricao, 160) };
   conv.resumo = txt(j.resumo_pt, 300) || conv.resumo;

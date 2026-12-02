@@ -81,7 +81,8 @@
     ag.forEach(c => {
       const dd = c.dados || {}, li = el('li', 'vis' + (c.etapa === 'agendado' ? '' : ' prov'));
       li.append(el('span', 'q mono', (dd.data || 'data a confirmar') + (dd.horario ? ' · ' + dd.horario : '')), el('span', 'n', nome(c)));
-      li.append(el('span', 'x', [dd.cidade, dd.quartos && dd.quartos + ' quartos', dd.banheiros && dd.banheiros + ' banheiros', dd.tipo, dd.pets && 'pets: ' + dd.pets].filter(Boolean).join(' · ')));
+      if (dd.endereco) li.append(el('span', 'x', '📍 ' + dd.endereco));
+      li.append(el('span', 'x', [dd.endereco ? '' : dd.cidade, dd.quartos && dd.quartos + ' quartos', dd.banheiros && dd.banheiros + ' banheiros', dd.tipo, dd.pets && 'pets: ' + dd.pets].filter(Boolean).join(' · ')));
       const f = el('span', 'f mono', canal(c) + (c.orcamento ? ' · US$ ' + c.orcamento.valor : '') + (c.etapa === 'agendado' ? ' · CONFIRMADO' : ' · EM CONFIRMAÇÃO'));
       li.append(f); li.addEventListener('click', () => abrir(c.id)); ol.append(li);
     });
@@ -91,7 +92,7 @@
     $('dTitle').textContent = nome(c) + ' · ' + canal(c) + ' · ' + (LANG[c.idioma] || 'PT');
     const box = $('dChat'); box.innerHTML = '';
     const dd = c.dados || {};
-    const ficha = [['Nome', dd.nome], ['Telefone', c.canal === 'telefone' && fmtTel(c.telefone)], ['Cidade', dd.cidade], ['Quartos', dd.quartos], ['Banheiros', dd.banheiros], ['Tipo', dd.tipo], ['Frequência', dd.frequencia], ['Pets', dd.pets], ['Visita', [dd.data, dd.horario].filter(Boolean).join(' · ')], ['Orçamento', c.orcamento && 'US$ ' + c.orcamento.valor + ' · ' + c.orcamento.descricao], ['Etapa', ETAPA[c.etapa] || c.etapa]].filter(x => x[1]);
+    const ficha = [['Nome', dd.nome], ['Telefone', c.canal === 'telefone' && fmtTel(c.telefone)], ['Cidade', dd.cidade], ['Quartos', dd.quartos], ['Banheiros', dd.banheiros], ['Tipo', dd.tipo], ['Frequência', dd.frequencia], ['Pets', dd.pets], ['Endereço', dd.endereco], ['Visita', [dd.data, dd.horario].filter(Boolean).join(' · ')], ['Orçamento', c.orcamento && 'US$ ' + c.orcamento.valor + ' · ' + c.orcamento.descricao], ['Etapa', ETAPA[c.etapa] || c.etapa]].filter(x => x[1]);
     const fx = el('div', 'ficha'); fx.append(el('p', 'mono gold', 'FICHA DO LEAD'));
     ficha.forEach(([k, v]) => { const p = el('p'); p.append(el('b', null, k + ': '), document.createTextNode(v)); fx.append(p); });
     if (c.resumo) fx.append(el('p', 'r', c.resumo));

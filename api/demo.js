@@ -156,6 +156,130 @@ async function salvar(conv, eventos) {
   await pipeline(cmds);
 }
 
+
+// ───────────────────────── TELEFONE (Telnyx AI Assistant) ─────────────────────────
+const TNX_ASSIST = process.env.TELNYX_ASSISTANT_ID || 'assistant-3983d98f-e50e-46f2-934c-40b0f140f8bb';
+const TNX_NUM = process.env.TELNYX_NUMERO || '+14079874209';
+async function tnx(path, opt = {}) {
+  const r = await fetch('https://api.telnyx.com' + path, Object.assign({}, opt, { headers: { Authorization: 'Bearer ' + process.env.TELNYX_API_KEY, 'Content-Type': 'application/json', Accept: 'application/json' } }));
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw Object.assign(new Error('telnyx ' + r.status + ' ' + JSON.stringify(d.errors || d.detail || d).slice(0, 300)), { status: r.status, body: d });
+  return d;
+}
+const telId = n => h16('tel:' + n);
+const fmtTel = n => { const m = String(n || '').match(/^\+1(\d{3})(\d{3})(\d{4})$/); return m ? `+1 (${m[1]}) ${m[2]}-${m[3]}` : String(n || 'número oculto'); };
+const hm = t => { const d = new Date(t - 5 * 3600e3); return String(d.getUTCHours()).padStart(2, '0') + ':' + String(d.getUTCMinutes()).padStart(2, '0'); };
+
+function montarMsgs(conv) {
+  const todas = [];
+  Object.values(conv.chamadas || {}).sort((a, b) => a.inicio - b.inicio).forEach(ch => {
+    todas.push({ de: 'nota', txt: `📞 ${ch.saida ? 'Bia ligou de volta para o cliente' : 'Ligação recebida'} · ${hm(ch.inicio)}`, em: ch.inicio - 1 });
+    ch.msgs.forEach(m => todas.push(m));
+  });
+  (conv.extras || []).forEach(m => todas.push(m));
+  conv.msgs = todas.sort((a, b) => a.em - b.em);
+}
+
+async function analisarLigacao(conv) {
+  const quem = { cliente: 'CLIENTE (telefone)', ia: 'BIA (você, ao telefone)', dono: 'DECISÃO DA MARINA', nota: 'REGISTRO' };
+  const linhas = conv.msgs.map(m => `${quem[m.de] || m.de}: ${m.txt}`);
+  const dados = conv.dados && Object.keys(conv.dados).length ? `\nDados já coletados: ${JSON.stringify(conv.dados)}` : '';
+  const orc = conv.orcamento ? `\nÚltimo orçamento: US$ ${conv.orcamento.valor} (${conv.orcamento.descricao})` : '';
+  const content = `HISTÓRICO DE LIGAÇÕES TELEFÔNICAS COM ESTE CLIENTE (a última ligação já terminou; você NÃO vai responder ao cliente agora, apenas registrar o estado do atendimento para a Marina):\n${linhas.join('\n')}${dados}${orc}\n\nPreencha o JSON no formato definido com "resposta": "". Em "dados" coloque o que o cliente informou nas ligações (inclusive nome, cidade, data e horário combinados). Em "orcamento" o valor que a Bia informou ou o que a tabela daria, se os dados permitirem. "etapa": agendado se ficou combinada data e horário; aguardando_marina se a Bia disse que ia confirmar algo com a responsável e isso ainda não foi decidido (nesse caso preencha "alerta" com a situação, ex.: cidade fora da área atendida); senão qualificando ou orcamento_enviado. Se já houver DECISÃO DA MARINA depois do pedido, não crie alerta de novo para o mesmo assunto. Responda SOMENTE com o JSON.`;
+  return chamarIA([{ role: 'user', content }]);
+}
+
+function aplicarAnalise(conv, j) {
+  const eventos = [];
+  const d = j.dados || {};
+  conv.dados = conv.dados || {};
+  ['nome', 'cidade', 'quartos', 'banheiros', 'tipo', 'frequencia', 'pets', 'data', 'horario'].forEach(k => { const v = txt(d[k], 60); if (v) conv.dados[k] = v; });
+  if (['pt', 'en', 'es'].includes(j.idioma)) conv.idioma = j.idioma;
+  if (j.orcamento && isFinite(Number(j.orcamento.valor)) && Number(j.orcamento.valor) > 0) conv.orcamento = { valor: Math.round(Number(j.orcamento.valor)), descricao: txt(j.orcamento.descricao, 160) };
+  conv.resumo = txt(j.resumo_pt, 300) || conv.resumo;
+  if (j.alerta && TIPOS_AL.includes(j.alerta.tipo) && !conv.alerta) {
+    conv.alerta = { tipo: j.alerta.tipo, aconteceu: txt(j.alerta.o_que_aconteceu, 220), fiz: txt(j.alerta.o_que_ja_fiz, 220), decisao: txt(j.alerta.decisao, 220), em: Date.now() };
+    conv.etapa = 'aguardando_marina';
+    eventos.push({ tipo: 'decisao', texto: `📞 ${nomeDe(conv)}: ${conv.alerta.aconteceu}` });
+  } else if (!conv.alerta) {
+    const etapa = ETAPAS.includes(j.etapa) && j.etapa !== 'aguardando_marina' ? j.etapa : conv.etapa;
+    if (etapa !== conv.etapa && etapa === 'agendado') eventos.push({ tipo: 'concluido', texto: `📞 Limpeza agendada por telefone: ${nomeDe(conv)} · ${[conv.dados.data, conv.dados.horario].filter(Boolean).join(' · ')}` });
+    else if (etapa !== conv.etapa && etapa === 'orcamento_enviado' && conv.orcamento) eventos.push({ tipo: 'concluido', texto: `📞 Orçamento passado por telefone para ${nomeDe(conv)}: US$ ${conv.orcamento.valor}` });
+    conv.etapa = etapa;
+  }
+  return eventos;
+}
+
+async function sincronizarTelefone() {
+  if (!process.env.TELNYX_API_KEY) return { ok: false, motivo: 'sem_chave' };
+  const [lock, resetEm] = await pipeline([['SET', 'demo:tsync', '1', 'NX', 'EX', 6], ['GET', 'demo:reset_em']]);
+  if (!lock) return { ok: true, pulado: true };
+  const desde = new Date(Math.max(Number(resetEm || 0), Date.now() - 20 * 3600e3)).toISOString();
+  const qs = new URLSearchParams({ 'metadata->assistant_id': 'eq.' + TNX_ASSIST, created_at: 'gte.' + desde, order: 'last_message_at.desc', limit: '12' });
+  const lista = (await tnx('/v2/ai/conversations?' + qs.toString())).data || [];
+  let mexidos = 0, analisados = 0;
+  for (const c of lista) {
+    if (mexidos >= 4) break;
+    const md = c.metadata || {};
+    const ch = String(md.telnyx_conversation_channel || '');
+    if (ch && !/phone|call|voice/i.test(ch)) continue;
+    const numero = String(md.telnyx_end_user_target || md.from || 'desconhecido');
+    const lastAt = Date.parse(c.last_message_at) || 0;
+    const [visto] = await pipeline([['GET', 'demo:tc:' + c.id]]);
+    const st = visto ? JSON.parse(visto) : {};
+    const terminou = Date.now() - lastAt > 20000;
+    if (st.last === lastAt && (st.analisado === lastAt || !terminou)) continue;
+    mexidos++;
+    const id = telId(numero);
+    const [raw] = await pipeline([['GET', 'demo:conv:' + id]]);
+    const conv = raw ? JSON.parse(raw) : { id, canal: 'telefone', telefone: numero, criado: Date.now(), msgs: [], etapa: 'qualificando', dados: {}, idioma: 'en', chamadas: {}, extras: [] };
+    conv.chamadas = conv.chamadas || {};
+    const eventos = [];
+    const criadoEm = Date.parse(c.created_at) || lastAt;
+    const saida = !!(conv.retorno_em && criadoEm >= conv.retorno_em - 5000 && criadoEm - conv.retorno_em < 900000);
+    if (!conv.chamadas[c.id]) eventos.push({ tipo: 'andamento', texto: saida ? `📞 Cliente atendeu o retorno: ${nomeDe(conv)}` : `📞 Ligação recebida: ${fmtTel(numero)}` });
+    const msgsR = (await tnx(`/v2/ai/conversations/${encodeURIComponent(c.id)}/messages?page[size]=100`)).data || [];
+    const msgs = msgsR.filter(m => (m.role === 'user' || m.role === 'assistant') && m.text && String(m.text).trim())
+      .map(m => ({ de: m.role === 'user' ? 'cliente' : 'ia', txt: txt(m.text, 900), em: Date.parse(m.sent_at || m.created_at) || lastAt }))
+      .sort((a, b) => a.em - b.em);
+    const anterior = conv.chamadas[c.id] || {};
+    conv.chamadas[c.id] = { inicio: criadoEm, saida: anterior.saida || saida, msgs };
+    montarMsgs(conv);
+    const novoSt = { last: lastAt, analisado: st.analisado || 0 };
+    if (terminou && msgs.length && analisados < 2) {
+      try { const j = await analisarLigacao(conv); eventos.push(...aplicarAnalise(conv, j)); novoSt.analisado = lastAt; analisados++; }
+      catch (e) { console.error('analise tel', e); }
+    }
+    await salvar(conv, eventos);
+    await pipeline([['SET', 'demo:tc:' + c.id, JSON.stringify(novoSt), 'EX', TTL]]);
+  }
+  return { ok: true, conversas: lista.length, mexidos, analisados };
+}
+
+async function conexaoTelnyx() {
+  if (process.env.TELNYX_CONNECTION_ID) return process.env.TELNYX_CONNECTION_ID;
+  const [c] = await pipeline([['GET', 'demo:tnx_conn']]);
+  if (c) return c;
+  const d = await tnx('/v2/phone_numbers?' + new URLSearchParams({ 'filter[phone_number]': TNX_NUM }).toString());
+  const id = d.data && d.data[0] && d.data[0].connection_id;
+  if (!id) throw new Error('connection_id não encontrado para ' + TNX_NUM);
+  await pipeline([['SET', 'demo:tnx_conn', String(id), 'EX', 86400]]);
+  return String(id);
+}
+
+async function ligarDeVolta(conv, aprovado, nota, al) {
+  const nome = conv.dados && conv.dados.nome ? conv.dados.nome.split(' ')[0] : '';
+  const contexto = `${aprovado ? 'APPROVED' : 'NOT APPROVED'} by Marina (the owner). What was pending: ${al.decisao} (${al.aconteceu}).${nota ? ' Marina\'s note: ' + nota + '.' : ''} Customer details collected so far: ${JSON.stringify(conv.dados || {})}.${conv.orcamento ? ' Last quote: US$ ' + conv.orcamento.valor + ' (' + conv.orcamento.descricao + ').' : ''} Summary (Portuguese): ${conv.resumo || ''}`;
+  const saudacao = aprovado
+    ? `Hi${nome ? ' ' + nome : ''}! This is Bia from Aurora Home Services, calling you back with good news. Is now a good time?`
+    : `Hi${nome ? ' ' + nome : ''}! This is Bia from Aurora Home Services, calling you back about your cleaning request. Is now a good time?`;
+  const conn = await conexaoTelnyx();
+  return tnx('/v2/texml/ai_calls/' + encodeURIComponent(conn), {
+    method: 'POST',
+    body: JSON.stringify({ From: TNX_NUM, To: conv.telefone, AIAssistantId: TNX_ASSIST, AIAssistantDynamicVariables: { tipo_ligacao: 'callback', saudacao, contexto_retorno: contexto } })
+  });
+}
+
 const publico = c => ({ id: c.id, msgs: c.msgs.filter(m => m.de !== 'dono').map(m => ({ de: m.de, txt: m.txt, em: m.em })), etapa: c.etapa, aguardando: c.etapa === 'aguardando_marina' });
 
 module.exports = async (req, res) => {
@@ -209,7 +333,7 @@ module.exports = async (req, res) => {
     }
 
     // ───── Centro de Controle (senha) ─────
-    if (['painel', 'decidir', 'reset'].includes(acao)) {
+    if (['painel', 'decidir', 'reset', 'sync', 'tnx'].includes(acao)) {
       if (!senhaOk(req)) {
         const lk = 'rl:painel:' + h16(clientIp(req));
         const [f] = await pipeline([['INCR', lk]]); if (f === 1) await pipeline([['EXPIRE', lk, 900]]);
@@ -233,10 +357,29 @@ module.exports = async (req, res) => {
         };
         return res.status(200).json({ ok: true, kpi, convs, feed });
       }
+      if (acao === 'sync') {
+        try { return res.status(200).json(await sincronizarTelefone()); }
+        catch (e) { console.error('sync', e); await pipeline([['DEL', 'demo:tsync']]).catch(() => {}); return res.status(200).json({ ok: false, erro: String(e.message || e).slice(0, 300) }); }
+      }
+      if (acao === 'tnx') {
+        if (!process.env.TELNYX_API_KEY) return res.status(200).json({ ok: false, erro: 'sem_chave' });
+        try {
+          if (req.method === 'GET') {
+            const a = await tnx('/v2/ai/assistants/' + TNX_ASSIST);
+            let conn = null; try { conn = await conexaoTelnyx(); } catch (e) { conn = 'erro: ' + e.message; }
+            return res.status(200).json({ ok: true, conn, assistente: a });
+          }
+          const b = readBody(req);
+          const body = {};
+          ['instructions', 'greeting', 'dynamic_variables', 'transcription', 'voice_settings', 'telephony_settings'].forEach(k => { if (b[k] !== undefined) body[k] = b[k]; });
+          const a = await tnx('/v2/ai/assistants/' + TNX_ASSIST, { method: 'POST', body: JSON.stringify(body) });
+          return res.status(200).json({ ok: true, assistente: a });
+        } catch (e) { return res.status(200).json({ ok: false, erro: String(e.message || e).slice(0, 600) }); }
+      }
       if (req.method === 'POST' && acao === 'reset') {
         const [ids] = await pipeline([['ZRANGE', 'demo:convs', 0, -1]]);
         const keys = (ids || []).map(i => 'demo:conv:' + i);
-        await pipeline([['DEL', 'demo:convs', 'demo:feed', ...keys]]);
+        await pipeline([['DEL', 'demo:convs', 'demo:feed', ...keys], ['SET', 'demo:reset_em', String(Date.now()), 'EX', TTL]]);
         return res.status(200).json({ ok: true });
       }
       if (req.method === 'POST' && acao === 'decidir') {
@@ -249,6 +392,20 @@ module.exports = async (req, res) => {
         const aprovado = b.decisao === 'aprovar';
         const nota = txt(b.nota, 300);
         conv.msgs.push({ de: 'dono', txt: `${aprovado ? 'APROVADO' : 'NÃO APROVADO'}. Pedido: ${conv.alerta.decisao}${nota ? ' Observação da Marina: ' + nota : ''}`, em: Date.now() });
+        if (conv.canal === 'telefone') {
+          const al = conv.alerta; conv.alerta = null; conv.resolvidos = (conv.resolvidos || 0) + 1;
+          conv.extras = conv.extras || [];
+          conv.extras.push({ de: 'dono', txt: `${aprovado ? 'APROVADO' : 'NÃO APROVADO'}. Pedido: ${al.decisao}${nota ? ' Observação da Marina: ' + nota : ''}`, em: Date.now() });
+          conv.etapa = conv.orcamento ? 'orcamento_enviado' : 'qualificando';
+          const eventos = [{ tipo: aprovado ? 'concluido' : 'andamento', texto: `Marina ${aprovado ? 'aprovou' : 'recusou'}: ${al.decisao}` }];
+          let ligou = false, erro = '';
+          try { await ligarDeVolta(conv, aprovado, nota, al); ligou = true; conv.retorno_em = Date.now(); } catch (e) { console.error('callback', e); erro = String(e.message || e).slice(0, 200); }
+          conv.extras.push({ de: 'nota', txt: ligou ? `📞 Bia está ligando de volta para ${fmtTel(conv.telefone)} para avisar a decisão e seguir com o agendamento.` : `⚠ Não consegui iniciar o retorno automático (${erro}). Ligue para ${fmtTel(conv.telefone)}.`, em: Date.now() + 1 });
+          eventos.push({ tipo: ligou ? 'andamento' : 'decisao', texto: ligou ? `📞 Bia ligando de volta para ${nomeDe(conv)}` : `Retorno automático falhou: ${nomeDe(conv)}` });
+          montarMsgs(conv);
+          await salvar(conv, eventos);
+          return res.status(200).json({ ok: true, ligou, erro });
+        }
         const al = conv.alerta; conv.alerta = null; conv.resolvidos = (conv.resolvidos || 0) + 1;
         conv.etapa = conv.orcamento ? 'orcamento_enviado' : 'qualificando';
         const eventos = [{ tipo: aprovado ? 'concluido' : 'andamento', texto: `Marina ${aprovado ? 'aprovou' : 'recusou'}: ${al.decisao}` }];

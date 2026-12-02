@@ -55,3 +55,16 @@ dialog::backdrop{background:rgba(0,0,0,.6)}
 .dlg-chat .cliente{align-self:flex-end;background:#005C4B}.dlg-chat .ia{align-self:flex-start;background:#1F2C34}
 .dlg-chat .dono{align-self:center;background:rgba(227,177,113,.12);border:1px solid rgba(227,177,113,.4);color:var(--gold);font-size:13px}
 .ctl-foot{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:12px;font-size:11px}
+
+.agenda{margin-top:12px;border:1px solid rgba(123,227,168,.35);background:rgba(10,12,16,.92);padding:14px 16px}
+.agenda h2{margin:0 0 10px;font-size:12px;letter-spacing:.16em;color:#7BE3A8;font-weight:500}
+.agenda ol{list-style:none;margin:0;padding:0;display:flex;gap:10px;overflow-x:auto}
+.vis{flex:0 0 260px;border:1px solid rgba(123,227,168,.45);background:rgba(123,227,168,.06);padding:12px 14px;display:flex;flex-direction:column;gap:5px;cursor:pointer;animation:pop .4s}
+.vis.prov{border-style:dashed;border-color:rgba(227,177,113,.5);background:rgba(227,177,113,.05)}
+.vis .q{font-size:13px;letter-spacing:.08em;color:#7BE3A8}.vis.prov .q{color:var(--gold)}
+.vis .n{font-size:18px;font-weight:700}.vis .x{font-size:14px;color:var(--ink2)}.vis .f{font-size:10px;letter-spacing:.12em;color:var(--ink3)}
+.al .tel{font-size:13px;color:#A9C7E8}
+.dlg-chat .nota{align-self:center;font-size:12px;color:#A9C7E8;background:rgba(125,180,238,.08);border:1px solid rgba(125,180,238,.3)}
+.dlg-chat .ficha{border:1px solid var(--line2);background:#0C0E13;padding:10px 12px;margin-bottom:8px;display:grid;gap:3px}
+.dlg-chat .ficha p{margin:0;font-size:14px;color:var(--ink2)}.dlg-chat .ficha b{color:var(--ink);font-weight:500}.dlg-chat .ficha .r{margin-top:6px;color:var(--ink)}
+dialog{width:min(640px,94vw)}

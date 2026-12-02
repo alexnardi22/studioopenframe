@@ -333,7 +333,7 @@ module.exports = async (req, res) => {
     }
 
     // ───── Centro de Controle (senha) ─────
-    if (['painel', 'decidir', 'reset', 'sync', 'tnx', 'religar'].includes(acao)) {
+    if (['painel', 'decidir', 'reset', 'sync', 'tnx', 'religar', 'smsteste'].includes(acao)) {
       if (!senhaOk(req)) {
         const lk = 'rl:painel:' + h16(clientIp(req));
         const [f] = await pipeline([['INCR', lk]]); if (f === 1) await pipeline([['EXPIRE', lk, 900]]);
@@ -376,6 +376,16 @@ module.exports = async (req, res) => {
         conv.extras = conv.extras || []; conv.extras.push({ de: 'nota', txt: `📞 Bia ligando de novo para ${fmtTel(conv.telefone)} para seguir com o agendamento.`, em: Date.now() });
         montarMsgs(conv); await salvar(conv, [{ tipo: 'andamento', texto: `📞 Bia ligando de volta para ${nomeDe(conv)}` }]);
         return res.status(200).json({ ok: true });
+      }
+      if (req.method === 'POST' && acao === 'smsteste') {
+        const b = readBody(req);
+        try {
+          const num = await tnx('/v2/phone_numbers?' + new URLSearchParams({ 'filter[phone_number]': TNX_NUM }).toString());
+          const info = num.data && num.data[0] ? { messaging_profile_id: num.data[0].messaging_profile_id, status: num.data[0].status } : null;
+          if (!b.to) return res.status(200).json({ ok: true, info });
+          const m = await tnx('/v2/messages', { method: 'POST', body: JSON.stringify({ from: TNX_NUM, to: String(b.to), text: txt(b.text, 600) }) });
+          return res.status(200).json({ ok: true, info, msg: m.data && { id: m.data.id, to: m.data.to, errors: m.data.errors } });
+        } catch (e) { return res.status(200).json({ ok: false, erro: String(e.message || e).slice(0, 500) }); }
       }
       if (acao === 'tnx') {
         if (!process.env.TELNYX_API_KEY) return res.status(200).json({ ok: false, erro: 'sem_chave' });

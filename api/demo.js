@@ -333,7 +333,7 @@ module.exports = async (req, res) => {
     }
 
     // ───── Centro de Controle (senha) ─────
-    if (['painel', 'decidir', 'reset', 'sync', 'tnx'].includes(acao)) {
+    if (['painel', 'decidir', 'reset', 'sync', 'tnx', 'religar'].includes(acao)) {
       if (!senhaOk(req)) {
         const lk = 'rl:painel:' + h16(clientIp(req));
         const [f] = await pipeline([['INCR', lk]]); if (f === 1) await pipeline([['EXPIRE', lk, 900]]);
@@ -360,6 +360,22 @@ module.exports = async (req, res) => {
       if (acao === 'sync') {
         try { return res.status(200).json(await sincronizarTelefone()); }
         catch (e) { console.error('sync', e); await pipeline([['DEL', 'demo:tsync']]).catch(() => {}); return res.status(200).json({ ok: false, erro: String(e.message || e).slice(0, 300) }); }
+      }
+      if (req.method === 'POST' && acao === 'religar') {
+        const b = readBody(req);
+        const id = String(b.id || '').replace(/[^a-f0-9]/g, '').slice(0, 32);
+        const [raw] = await pipeline([['GET', 'demo:conv:' + id]]);
+        if (!raw) return res.status(404).json({ ok: false, error: 'not_found' });
+        const conv = JSON.parse(raw);
+        if (conv.canal !== 'telefone') return res.status(400).json({ ok: false, error: 'canal' });
+        const dec = (conv.extras || []).filter(m => m.de === 'dono').pop();
+        const aprovado = !dec || /^APROVADO/.test(dec.txt);
+        const al = { decisao: dec ? dec.txt.replace(/^(APROVADO|NÃO APROVADO)\. Pedido: /, '') : 'continuar o atendimento', aconteceu: conv.resumo || '' };
+        try { await ligarDeVolta(conv, aprovado, '', al); } catch (e) { return res.status(200).json({ ok: false, erro: String(e.message || e).slice(0, 200) }); }
+        conv.retorno_em = Date.now();
+        conv.extras = conv.extras || []; conv.extras.push({ de: 'nota', txt: `📞 Bia ligando de novo para ${fmtTel(conv.telefone)} para seguir com o agendamento.`, em: Date.now() });
+        montarMsgs(conv); await salvar(conv, [{ tipo: 'andamento', texto: `📞 Bia ligando de volta para ${nomeDe(conv)}` }]);
+        return res.status(200).json({ ok: true });
       }
       if (acao === 'tnx') {
         if (!process.env.TELNYX_API_KEY) return res.status(200).json({ ok: false, erro: 'sem_chave' });

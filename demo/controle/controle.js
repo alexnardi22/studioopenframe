@@ -95,6 +95,7 @@
     const fx = el('div', 'ficha'); fx.append(el('p', 'mono gold', 'FICHA DO LEAD'));
     ficha.forEach(([k, v]) => { const p = el('p'); p.append(el('b', null, k + ': '), document.createTextNode(v)); fx.append(p); });
     if (c.resumo) fx.append(el('p', 'r', c.resumo));
+    if (c.canal === 'telefone') { const bt = el('button', 'btn btn-line sm', '📞 BIA, LIGAR DE VOLTA AGORA'); bt.type = 'button'; bt.addEventListener('click', async () => { bt.disabled = true; bt.textContent = 'LIGANDO…'; const { d } = await api('acao=religar', { method: 'POST', body: JSON.stringify({ id: c.id }) }); bt.textContent = d.ok ? 'LIGAÇÃO INICIADA' : 'FALHOU: ' + (d.erro || d.error || ''); }); fx.append(bt); }
     box.append(fx);
     c.msgs.forEach(m => box.append(el('div', 'b ' + m.de, m.de === 'dono' ? 'Decisão: ' + m.txt : m.txt)));
     $('dlg').showModal(); box.scrollTop = box.scrollHeight;

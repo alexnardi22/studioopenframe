@@ -1,5 +1,10 @@
 (() => {
   'use strict';
+  const nav = document.querySelector('.nav');
+  const onScroll = () => nav.classList.toggle('solid', window.scrollY > window.innerHeight * 0.75);
+  addEventListener('scroll', onScroll, { passive: true }); onScroll();
+  const io = 'IntersectionObserver' in window ? new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add('on'); io.unobserve(e.target); } }), { threshold: .15 }) : null;
+  document.querySelectorAll('.r').forEach(el => io ? io.observe(el) : el.classList.add('on'));
   const $ = id => document.getElementById(id);
   const box = $('chatbox'), frame = $('cbFrame'), fab = document.querySelector('.fab');
   function abrirChat(reload) {

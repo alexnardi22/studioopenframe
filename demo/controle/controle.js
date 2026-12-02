@@ -104,7 +104,7 @@
     $('dTitle').textContent = nome(c) + ' · ' + canal(c) + ' · ' + (LANG[c.idioma] || 'PT');
     const box = $('dChat'); box.innerHTML = '';
     const dd = c.dados || {};
-    const ficha = [['Nome', dd.nome], ['Telefone', c.canal === 'telefone' && fmtTel(c.telefone)], ['Cidade', dd.cidade], ['Quartos', dd.quartos], ['Banheiros', dd.banheiros], ['Tipo', dd.tipo], ['Frequência', dd.frequencia], ['Pets', dd.pets], ['Endereço', dd.endereco], ['Visita', dd.data ? (q => q.dia + (q.hora ? ' · ' + q.hora : ''))(quando(dd)) : ''], ['Orçamento', c.orcamento && 'US$ ' + c.orcamento.valor + ' · ' + c.orcamento.descricao], ['Etapa', ETAPA[c.etapa] || c.etapa]].filter(x => x[1]);
+    const ficha = [['Nome', dd.nome], ['Telefone', c.canal === 'telefone' && fmtTel(c.telefone)], ['Cidade', dd.cidade], ['Quartos', dd.quartos], ['Banheiros', dd.banheiros], ['Tipo', dd.tipo], ['Frequência', dd.frequencia], ['Pets', dd.pets], ['Endereço', dd.endereco], ['E-mail', dd.email && (dd.email + (c.email_enviado ? ' · confirmação enviada ✓' : ''))], ['Visita', dd.data ? (q => q.dia + (q.hora ? ' · ' + q.hora : ''))(quando(dd)) : ''], ['Orçamento', c.orcamento && 'US$ ' + c.orcamento.valor + ' · ' + c.orcamento.descricao], ['Etapa', ETAPA[c.etapa] || c.etapa]].filter(x => x[1]);
     const fx = el('div', 'ficha'); fx.append(el('p', 'mono gold', 'FICHA DO LEAD'));
     ficha.forEach(([k, v]) => { const p = el('p'); p.append(el('b', null, k + ': '), document.createTextNode(v)); fx.append(p); });
     if (c.resumo) fx.append(el('p', 'r', c.resumo));

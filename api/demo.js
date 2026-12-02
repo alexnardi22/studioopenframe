@@ -30,7 +30,7 @@ COMO ATENDER
 - Responda SEMPRE no idioma do cliente (português, inglês ou espanhol). Mensagens curtas (no máximo 70 palavras), estilo WhatsApp, simpáticas e profissionais. No máximo 2 perguntas por mensagem.
 - Se o cliente perguntar, diga que é a assistente virtual da Aurora.
 - Objetivo: entender o serviço, enviar o orçamento pela tabela e agendar.
-- Dados necessários para orçar: cidade/bairro, número de quartos e banheiros, tipo de limpeza, frequência e se tem pets. Para agendar: nome, endereço completo (rua, número, cidade e ZIP code — necessário para fechar a rota e confirmar o valor), dia e horário. Antes de confirmar o agendamento, repita o endereço para o cliente conferir.
+- Dados necessários para orçar: cidade/bairro, número de quartos e banheiros, tipo de limpeza, frequência e se tem pets. Para agendar: nome, e-mail (para enviar a confirmação), endereço completo (rua, número, cidade e ZIP code — necessário para fechar a rota e confirmar o valor), dia e horário. Antes de confirmar o agendamento, repita o endereço para o cliente conferir.
 
 TABELA DE PREÇOS (limpeza padrão, por visita, em US$)
 - 1 a 2 quartos: 140 · 3 quartos: 180 · 4 quartos: 220. Cada banheiro acima de 2: +20.
@@ -68,7 +68,7 @@ Responda SOMENTE com JSON válido, sem texto fora dele:
 {"resposta": "mensagem para o cliente",
  "idioma": "pt|en|es",
  "etapa": "qualificando|orcamento_enviado|agendado|aguardando_marina|encerrado",
- "dados": {"nome": "", "cidade": "", "quartos": "", "banheiros": "", "tipo": "", "frequencia": "", "pets": "", "endereco": "", "data": "", "horario": ""},
+ "dados": {"nome": "", "cidade": "", "quartos": "", "banheiros": "", "tipo": "", "frequencia": "", "pets": "", "endereco": "", "email": "", "data": "", "horario": ""},
  "orcamento": null ou {"valor": número em US$ por visita, "descricao": "curta, em português"},
  "alerta": null ou {"tipo": "autorizacao|orcamento_especial|fora_da_area|reclamacao|duvida", "o_que_aconteceu": "em português, 1 frase", "o_que_ja_fiz": "em português, 1 frase", "decisao": "pergunta objetiva para a Marina, em português"},
  "resumo_pt": "resumo da conversa até agora em português, 1 a 2 frases, para a Marina"}
@@ -126,7 +126,7 @@ function aplicar(conv, j) {
   conv.idioma = ['pt', 'en', 'es'].includes(j.idioma) ? j.idioma : conv.idioma || 'pt';
   const d = j.dados || {};
   conv.dados = conv.dados || {};
-  ['nome', 'cidade', 'quartos', 'banheiros', 'tipo', 'frequencia', 'pets', 'endereco', 'data', 'horario'].forEach(k => { const v = txt(d[k], k === 'endereco' ? 140 : 60); if (v) conv.dados[k] = v; });
+  ['nome', 'cidade', 'quartos', 'banheiros', 'tipo', 'frequencia', 'pets', 'endereco', 'email', 'data', 'horario'].forEach(k => { const v = txt(d[k], k === 'endereco' ? 140 : 80); if (v) conv.dados[k] = v; });
   if (j.orcamento && isFinite(Number(j.orcamento.valor)) && Number(j.orcamento.valor) > 0) {
     conv.orcamento = { valor: Math.round(Number(j.orcamento.valor)), descricao: txt(j.orcamento.descricao, 160) };
   }
@@ -150,12 +150,55 @@ const nomeDe = c => (c.dados && c.dados.nome) || ('Cliente ' + c.id.slice(0, 4).
 
 async function salvar(conv, eventos) {
   conv.atualizado = Date.now();
+  eventos = eventos || [];
+  try { const ev = await enviarEmail(conv); if (ev) eventos.push(ev); } catch (e) { console.error('email', e); }
   const cmds = [['SET', 'demo:conv:' + conv.id, JSON.stringify(conv), 'EX', TTL], ['ZADD', 'demo:convs', conv.atualizado, conv.id], ['EXPIRE', 'demo:convs', TTL]];
   (eventos || []).forEach(e => cmds.push(['LPUSH', 'demo:feed', JSON.stringify(Object.assign({ em: Date.now() }, e))]));
   if ((eventos || []).length) cmds.push(['LTRIM', 'demo:feed', 0, 59], ['EXPIRE', 'demo:feed', TTL]);
   await pipeline(cmds);
 }
 
+
+// ───────────────────────── E-MAIL DE CONFIRMAÇÃO (Resend) ─────────────────────────
+function partesData(dd) {
+  const t = String(dd.data || ''); let y, m, d, r;
+  if ((r = t.match(/(\d{4})-(\d{2})-(\d{2})/))) { y = +r[1]; m = +r[2]; d = +r[3]; }
+  else if ((r = t.match(/(\d{1,2})\/(\d{1,2})(?:\/(\d{4}))?/))) { d = +r[1]; m = +r[2]; y = +(r[3] || new Date().getFullYear()); }
+  const h = String(dd.horario || '').match(/(\d{1,2})(?::(\d{2}))?\s*(am|pm)?/i);
+  let H = 9, M = 0; if (h) { H = +h[1]; M = +(h[2] || 0); if (/pm/i.test(h[3] || '') && H < 12) H += 12; }
+  return d ? { y, m, d, H, M } : null;
+}
+const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, x => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[x]));
+async function enviarEmail(conv) {
+  const dd = conv.dados || {};
+  const para = String(dd.email || '').trim().toLowerCase();
+  if (!process.env.RESEND_API_KEY || conv.etapa !== 'agendado' || !/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(para) || conv.email_enviado === para || conv.email_tentado === para) return null;
+  const en = conv.idioma === 'en', p = partesData(dd), p2 = n => String(n).padStart(2, '0');
+  let quando = [dd.data, dd.horario].filter(Boolean).join(' · '), gcal = '';
+  if (p) {
+    const dt = new Date(Date.UTC(p.y, p.m - 1, p.d, 12));
+    quando = dt.toLocaleDateString(en ? 'en-US' : 'pt-BR', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' }) + ' · ' + p2(p.H) + ':' + p2(p.M);
+    const st = (h) => { const x = new Date(Date.UTC(p.y, p.m - 1, p.d, p.H + h, p.M)); return x.getUTCFullYear() + p2(x.getUTCMonth() + 1) + p2(x.getUTCDate()) + 'T' + p2(x.getUTCHours()) + p2(x.getUTCMinutes()) + '00'; };
+    gcal = 'https://calendar.google.com/calendar/render?' + new URLSearchParams({ action: 'TEMPLATE', text: 'Limpeza · Aurora Home Services', dates: st(0) + '/' + st(3), ctz: 'America/New_York', location: dd.endereco || dd.cidade || '' }).toString();
+  }
+  const link = 'https://studioopenframe.com/demo/confirmacao/?id=' + conv.id;
+  const T = en ? { ass: 'Your cleaning is booked ✓', oi: 'Hi', l1: 'Your cleaning with Aurora Home Services is confirmed.', q: 'When', o: 'Where', s: 'Service', v: 'Price per visit', b1: 'View confirmation', b2: 'Add to Google Calendar', fim: 'Need to change something? Just reply to this email or call us at (407) 987-4209.', demo: 'Live demo by Studio OpenFrame · Aurora Home Services is a fictional company.' }
+                 : { ass: 'Sua limpeza está agendada ✓', oi: 'Olá', l1: 'Sua limpeza com a Aurora Home Services está confirmada.', q: 'Quando', o: 'Onde', s: 'Serviço', v: 'Valor por visita', b1: 'Ver comprovante', b2: 'Adicionar ao Google Agenda', fim: 'Precisa mudar algo? É só responder este e-mail ou ligar para (407) 987-4209.', demo: 'Demonstração ao vivo da Studio OpenFrame · a Aurora Home Services é uma empresa fictícia.' };
+  const linha = (k, v) => v ? `<tr><td style="padding:8px 0;color:#6b7280;font-size:12px;letter-spacing:.08em;text-transform:uppercase">${k}</td></tr><tr><td style="padding:0 0 12px;font-size:17px;color:#111827">${esc(v)}</td></tr>` : '';
+  const html = `<div style="background:#f3f4f6;padding:24px 12px;font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif"><table role="presentation" width="100%" style="max-width:520px;margin:0 auto;background:#fff;border-radius:14px;overflow:hidden"><tr><td style="background:#0B141A;padding:22px 24px;color:#fff"><div style="font-size:13px;letter-spacing:.12em;color:#7BE3A8">AURORA HOME SERVICES</div><div style="font-size:22px;font-weight:700;margin-top:6px">${T.ass}</div></td></tr><tr><td style="padding:22px 24px"><p style="margin:0 0 14px;font-size:16px;color:#111827">${T.oi}${dd.nome ? ' ' + esc(dd.nome.split(' ')[0]) : ''}! ${T.l1}</p><table role="presentation" width="100%">${linha(T.q, quando)}${linha(T.o, dd.endereco || dd.cidade)}${linha(T.s, [dd.tipo, dd.quartos && dd.quartos + (en ? ' bedrooms' : ' quartos'), dd.frequencia].filter(Boolean).join(' · '))}${linha(T.v, conv.orcamento ? 'US$ ' + conv.orcamento.valor : '')}</table><p style="margin:16px 0 8px"><a href="${link}" style="display:inline-block;background:#0B141A;color:#fff;text-decoration:none;padding:12px 18px;border-radius:10px;font-weight:600">${T.b1}</a>${gcal ? ` &nbsp; <a href="${esc(gcal)}" style="display:inline-block;color:#0B141A;text-decoration:none;padding:12px 18px;border-radius:10px;border:1px solid #d1d5db;font-weight:600">${T.b2}</a>` : ''}</p><p style="margin:14px 0 0;font-size:14px;color:#4b5563">${T.fim}</p></td></tr><tr><td style="padding:14px 24px;background:#f9fafb;font-size:12px;color:#6b7280">${T.demo}</td></tr></table></div>`;
+  const remetentes = (process.env.RESEND_FROM ? [process.env.RESEND_FROM] : []).concat(['Aurora Home Services <aurora@iamserve.app>', 'Aurora Home Services (demo) <atendimento@facoseuvisto.com.br>']);
+  let ult = '';
+  for (const from of remetentes) {
+    const r = await fetch('https://api.resend.com/emails', { method: 'POST', headers: { Authorization: 'Bearer ' + process.env.RESEND_API_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ from, to: [para], subject: T.ass + ' · ' + quando, html }) });
+    const d = await r.json().catch(() => ({}));
+    if (r.ok) { conv.email_enviado = para; return { tipo: 'concluido', texto: `✉ Confirmação enviada por e-mail para ${nomeDe(conv)} (${para})` }; }
+    ult = r.status + ' ' + (d.message || '');
+    if (r.status !== 403 && r.status !== 422) break;
+  }
+  console.error('email', ult);
+  conv.email_tentado = para;
+  return { tipo: 'decisao', texto: `E-mail de confirmação não saiu para ${nomeDe(conv)}: ${ult.slice(0, 120)}` };
+}
 
 // ───────────────────────── TELEFONE (Telnyx AI Assistant) ─────────────────────────
 const TNX_ASSIST = process.env.TELNYX_ASSISTANT_ID || 'assistant-3983d98f-e50e-46f2-934c-40b0f140f8bb';
@@ -185,7 +228,7 @@ async function analisarLigacao(conv) {
   const linhas = conv.msgs.map(m => `${quem[m.de] || m.de}: ${m.txt}`);
   const dados = conv.dados && Object.keys(conv.dados).length ? `\nDados já coletados: ${JSON.stringify(conv.dados)}` : '';
   const orc = conv.orcamento ? `\nÚltimo orçamento: US$ ${conv.orcamento.valor} (${conv.orcamento.descricao})` : '';
-  const content = `HISTÓRICO DE LIGAÇÕES TELEFÔNICAS COM ESTE CLIENTE (a última ligação já terminou; você NÃO vai responder ao cliente agora, apenas registrar o estado do atendimento para a Marina):\n${linhas.join('\n')}${dados}${orc}\n\nPreencha o JSON no formato definido com "resposta": "". Em "dados" coloque o que o cliente informou nas ligações (inclusive nome, endereço completo, cidade, data e horário combinados). Em "orcamento" o valor que a Bia informou ou o que a tabela daria, se os dados permitirem. "etapa": agendado se ficou combinada data e horário; aguardando_marina se a Bia disse que ia confirmar algo com a responsável e isso ainda não foi decidido (nesse caso preencha "alerta" com a situação, ex.: cidade fora da área atendida); senão qualificando ou orcamento_enviado. Se já houver DECISÃO DA MARINA depois do pedido, não crie alerta de novo para o mesmo assunto. Responda SOMENTE com o JSON.`;
+  const content = `HISTÓRICO DE LIGAÇÕES TELEFÔNICAS COM ESTE CLIENTE (a última ligação já terminou; você NÃO vai responder ao cliente agora, apenas registrar o estado do atendimento para a Marina):\n${linhas.join('\n')}${dados}${orc}\n\nPreencha o JSON no formato definido com "resposta": "". Em "dados" coloque o que o cliente informou nas ligações (inclusive nome, e-mail, endereço completo, cidade, data e horário combinados). Em "orcamento" o valor que a Bia informou ou o que a tabela daria, se os dados permitirem. "etapa": agendado se ficou combinada data e horário; aguardando_marina se a Bia disse que ia confirmar algo com a responsável e isso ainda não foi decidido (nesse caso preencha "alerta" com a situação, ex.: cidade fora da área atendida); senão qualificando ou orcamento_enviado. Se já houver DECISÃO DA MARINA depois do pedido, não crie alerta de novo para o mesmo assunto. Responda SOMENTE com o JSON.`;
   return chamarIA([{ role: 'user', content }]);
 }
 
@@ -193,7 +236,7 @@ function aplicarAnalise(conv, j) {
   const eventos = [];
   const d = j.dados || {};
   conv.dados = conv.dados || {};
-  ['nome', 'cidade', 'quartos', 'banheiros', 'tipo', 'frequencia', 'pets', 'endereco', 'data', 'horario'].forEach(k => { const v = txt(d[k], k === 'endereco' ? 140 : 60); if (v) conv.dados[k] = v; });
+  ['nome', 'cidade', 'quartos', 'banheiros', 'tipo', 'frequencia', 'pets', 'endereco', 'email', 'data', 'horario'].forEach(k => { const v = txt(d[k], k === 'endereco' ? 140 : 80); if (v) conv.dados[k] = v; });
   if (['pt', 'en', 'es'].includes(j.idioma)) conv.idioma = j.idioma;
   if (j.orcamento && isFinite(Number(j.orcamento.valor)) && Number(j.orcamento.valor) > 0) conv.orcamento = { valor: Math.round(Number(j.orcamento.valor)), descricao: txt(j.orcamento.descricao, 160) };
   conv.resumo = txt(j.resumo_pt, 300) || conv.resumo;

@@ -280,7 +280,8 @@ async function ligarDeVolta(conv, aprovado, nota, al) {
   });
 }
 
-const publico = c => ({ id: c.id, msgs: c.msgs.filter(m => m.de !== 'dono').map(m => ({ de: m.de, txt: m.txt, em: m.em })), etapa: c.etapa, aguardando: c.etapa === 'aguardando_marina' });
+const confirmacao = c => c.etapa === 'agendado' ? { cod: c.id.slice(0, 6).toUpperCase(), nome: (c.dados || {}).nome || '', data: (c.dados || {}).data || '', horario: (c.dados || {}).horario || '', endereco: (c.dados || {}).endereco || (c.dados || {}).cidade || '', servico: [(c.dados || {}).tipo, (c.dados || {}).quartos && c.dados.quartos + ' quartos', (c.dados || {}).frequencia].filter(Boolean).join(' · '), valor: c.orcamento ? c.orcamento.valor : null, idioma: c.idioma || 'pt' } : null;
+const publico = c => ({ id: c.id, msgs: c.msgs.filter(m => m.de === 'cliente' || m.de === 'ia').map(m => ({ de: m.de, txt: m.txt, em: m.em })), etapa: c.etapa, aguardando: c.etapa === 'aguardando_marina', confirmacao: confirmacao(c) });
 
 module.exports = async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');

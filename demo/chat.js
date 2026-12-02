@@ -5,7 +5,7 @@
   const hhmm = t => { const d = new Date(t || Date.now()); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
   chat.querySelector('time').textContent = hhmm();
   let id = ''; try { id = localStorage.getItem('aurora_conv') || ''; } catch (_) {}
-  let shown = 0, busy = false, poll = null, waitEl = null, typingEl = null;
+  let shown = 0, busy = false, poll = null, waitEl = null, typingEl = null, confEl = null;
 
   const bottom = () => { chat.scrollTop = chat.scrollHeight; };
   function bolha(de, txt, em) {
@@ -24,6 +24,17 @@
     if (conv.aguardando && !waitEl) { waitEl = document.createElement('div'); waitEl.className = 'wait'; waitEl.textContent = 'A responsável está analisando o seu pedido…'; chat.append(waitEl); }
     if (!conv.aguardando && waitEl) { waitEl.remove(); waitEl = null; }
     if (waitEl) chat.append(waitEl);
+    if (conv.confirmacao && !confEl) {
+      const c = conv.confirmacao, en = c.idioma === 'en', A = window.AuroraAgenda;
+      confEl = document.createElement('div'); confEl.className = 'conf';
+      const h = document.createElement('b'); h.textContent = '✓ ' + (en ? 'Booking confirmed' : 'Agendamento confirmado');
+      const p = document.createElement('p'); p.textContent = [A.texto(c, en), c.endereco, c.valor ? 'US$ ' + c.valor : ''].filter(Boolean).join('\n');
+      const a1 = document.createElement('a'); a1.href = '/demo/confirmacao/?id=' + conv.id; a1.textContent = en ? 'View confirmation' : 'Ver comprovante';
+      confEl.append(h, p, a1);
+      const g = A.google(c); if (g) { const a2 = document.createElement('a'); a2.href = g; a2.target = '_blank'; a2.rel = 'noopener'; a2.textContent = en ? 'Add to Google Calendar' : 'Adicionar ao Google Agenda'; confEl.append(a2); }
+      chat.append(confEl);
+    }
+    if (confEl) chat.append(confEl);
     clearInterval(poll); if (conv.aguardando) poll = setInterval(atualizar, 2500);
     bottom();
   }

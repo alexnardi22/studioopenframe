@@ -27,3 +27,7 @@ html,body{margin:0;height:100%;background:#050608;color:var(--ink);font-family:v
 .compose button:disabled{opacity:.5}
 .err{align-self:center;font-size:12px;color:#FF8A8A}
 [hidden]{display:none!important}
+.conf{align-self:stretch;margin:8px 4px;background:rgba(123,227,168,.08);border:1px solid rgba(123,227,168,.45);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:8px}
+.conf b{color:#7BE3A8;font-size:15px}.conf p{margin:0;white-space:pre-line;font-size:15px;text-transform:none}
+.conf a{display:block;text-align:center;text-decoration:none;font-weight:600;font-size:14px;padding:11px;border-radius:10px;background:#7BE3A8;color:#0B141A}
+.conf a+a{background:transparent;color:var(--ink);border:1px solid rgba(255,255,255,.18)}

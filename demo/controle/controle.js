@@ -10,6 +10,17 @@
   const hhmm = t => { const d = new Date(t); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
   const fmtTel = n => { const m = String(n || '').match(/^\+1(\d{3})(\d{3})(\d{4})$/); return m ? `+1 (${m[1]}) ${m[2]}-${m[3]}` : String(n || ''); };
   const nome = c => (c.dados && c.dados.nome) || (c.canal === 'telefone' ? fmtTel(c.telefone) : 'Cliente ' + c.id.slice(0, 4).toUpperCase());
+  const DS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
+  function quando(dd) {
+    const t = String(dd.data || ''); let y, m, d;
+    let r = t.match(/(\d{4})-(\d{2})-(\d{2})/); if (r) { y = +r[1]; m = +r[2]; d = +r[3]; }
+    else if ((r = t.match(/(\d{1,2})\/(\d{1,2})(?:\/(\d{4}))?/))) { d = +r[1]; m = +r[2]; y = +(r[3] || new Date().getFullYear()); }
+    const h = String(dd.horario || '').match(/(\d{1,2})(?::(\d{2}))?\s*(am|pm)?/i);
+    let hora = ''; if (h) { let H = +h[1]; if (/pm/i.test(h[3] || '') && H < 12) H += 12; hora = String(H).padStart(2, '0') + ':' + (h[2] || '00'); }
+    if (!d) return { dia: t || 'Data a confirmar', hora, ord: 9e15 };
+    const dt = new Date(y, m - 1, d);
+    return { dia: DS[dt.getDay()] + ', ' + String(d).padStart(2, '0') + '/' + String(m).padStart(2, '0'), hora, ord: dt.getTime() + (parseInt(hora) || 0) * 36e5 };
+  }
   const canal = c => c.canal === 'telefone' ? '📞 TELEFONE' : '💬 CHAT';
   let data = { convs: [] }, last = {}, timer, decidindo = {};
 
@@ -31,14 +42,12 @@
     box.innerHTML = '';
     list.forEach(c => {
       const a = c.alerta, d = el('div', 'al');
-      d.append(el('span', 'k mono', '⚑ ' + (TIPO[a.tipo] || 'ATENÇÃO') + ' · ' + canal(c) + ' · ' + hhmm(a.em)), el('span', 'n', nome(c)));
-      if (c.canal === 'telefone') d.append(el('p', 'tel', 'Ao aprovar ou recusar, a Bia liga de volta para ' + fmtTel(c.telefone) + ' e continua o atendimento.'));
-      const p1 = el('p'); p1.append(el('b', null, 'O que aconteceu: '), document.createTextNode(a.aconteceu)); d.append(p1);
-      const p2 = el('p'); p2.append(el('b', null, 'O que a atendente já fez: '), document.createTextNode(a.fiz)); d.append(p2);
-      if (c.orcamento) { const p3 = el('p'); p3.append(el('b', null, 'Orçamento atual: '), document.createTextNode('US$ ' + c.orcamento.valor + ' · ' + c.orcamento.descricao)); d.append(p3); }
+      d.append(el('span', 'k mono', (TIPO[a.tipo] || 'ATENÇÃO') + ' · ' + canal(c) + ' · ' + hhmm(a.em)));
       d.append(el('p', 'q', a.decisao));
-      const acts = el('div', 'acts'), nota = el('input'); nota.placeholder = 'Observação (opcional). Ex.: pode dar 10%';
-      const ok = el('button', 'btn sm btn-ok', 'APROVAR'), no = el('button', 'btn btn-line sm btn-no', 'RECUSAR'), ver = el('button', 'btn btn-line sm', 'VER CONVERSA');
+      const p1 = el('p', 'ctx'); p1.append(el('b', null, nome(c) + ': '), document.createTextNode(a.aconteceu)); d.append(p1);
+      if (c.canal === 'telefone') d.append(el('p', 'tel', '📞 Ao decidir, a Bia liga de volta para o cliente.'));
+      const acts = el('div', 'acts'), nota = el('input'); nota.placeholder = 'Observação (opcional)';
+      const ok = el('button', 'btn sm btn-ok', 'APROVAR'), no = el('button', 'btn btn-line sm btn-no', 'RECUSAR'), ver = el('button', 'btn btn-line sm', 'CONVERSA');
       [ok, no, ver].forEach(b => b.type = 'button');
       const decidir = async dec => {
         if (decidindo[c.id]) return; decidindo[c.id] = true; ok.disabled = no.disabled = true; ok.textContent = 'ENVIANDO…';
@@ -57,34 +66,37 @@
   function renderConvs(list) {
     const ol = $('convs'); ol.innerHTML = '';
     list.forEach(c => {
-      const li = el('li', 'cv'), h = el('div'); h.append(el('span', 'n', nome(c)), el('span', 'lang', canal(c) + ' · ' + (LANG[c.idioma] || 'PT')));
-      li.append(h, el('span', 'st st-' + c.etapa, ETAPA[c.etapa] || c.etapa));
+      const li = el('li', 'cv'), dd = c.dados || {};
+      const t = el('div', 't'); t.append(el('span', 'n', nome(c)), el('span', 'ch mono', canal(c) + ' · ' + (c.idioma || 'pt').toUpperCase()));
+      li.append(t, el('span', 'st mono st-' + c.etapa, ETAPA[c.etapa] || c.etapa));
       if (c.resumo) li.append(el('p', 'r', c.resumo));
-      const m = el('div', 'm'), dd = c.dados || {};
-      [dd.cidade, dd.quartos && dd.quartos + ' quartos', dd.tipo, dd.frequencia, [dd.data, dd.horario].filter(Boolean).join(' ')].filter(Boolean).forEach(x => m.append(el('span', null, x)));
-      if (c.orcamento) { const b = el('b', null, 'US$ ' + c.orcamento.valor); m.append(b); }
-      if (c.canal === 'telefone') m.append(el('span', null, fmtTel(c.telefone) + ' · ' + Object.keys(c.chamadas || {}).length + ' ligação(ões)'));
-      m.append(el('span', null, c.msgs.filter(x => x.de === 'cliente').length + ' falas do cliente · ' + hhmm(c.atualizado)));
+      const m = el('div', 'm');
+      const w = quando(dd);
+      [dd.cidade, dd.quartos && dd.quartos + ' quartos', dd.data && w.dia + (w.hora ? ' · ' + w.hora : '')].filter(Boolean).forEach(x => m.append(el('span', null, x)));
+      if (c.orcamento) m.append(el('b', null, 'US$ ' + c.orcamento.valor));
+      m.append(el('span', 'h', hhmm(c.atualizado)));
       li.append(m); li.addEventListener('click', () => abrir(c.id)); ol.append(li);
     });
   }
   function feed(list) {
     const sig = list.map(e => e.em).join(','); if (sig === last.feed) return; last.feed = sig;
     const ol = $('feed'); ol.innerHTML = '';
-    list.forEach(e => { const li = el('li', 'tipo-' + e.tipo); li.append(el('span', 'h', hhmm(e.em)), el('span', 't', e.texto)); ol.append(li); });
+    list.filter((e, i) => !i || e.texto !== list[i - 1].texto).slice(0, 8).forEach(e => { const li = el('li', 'tipo-' + e.tipo); li.append(el('span', 'h', hhmm(e.em)), el('span', 't', e.texto)); ol.append(li); });
   }
   function agenda(list) {
-    const ag = list.filter(c => c.etapa === 'agendado' || (c.dados && c.dados.data && c.dados.horario));
+    const ag = list.filter(c => c.etapa === 'agendado').map(c => ({ c, w: quando(c.dados || {}) })).sort((x, y) => x.w.ord - y.w.ord);
     $('noag').hidden = ag.length > 0;
-    const sig = ag.map(c => c.id + c.atualizado).join(','); if (sig === last.ag) return; last.ag = sig;
+    const sig = ag.map(x => x.c.id + x.c.atualizado).join(','); if (sig === last.ag) return; last.ag = sig;
     const ol = $('agenda'); ol.innerHTML = '';
-    ag.forEach(c => {
-      const dd = c.dados || {}, li = el('li', 'vis' + (c.etapa === 'agendado' ? '' : ' prov'));
-      li.append(el('span', 'q mono', (dd.data || 'data a confirmar') + (dd.horario ? ' · ' + dd.horario : '')), el('span', 'n', nome(c)));
-      if (dd.endereco) li.append(el('span', 'x', '📍 ' + dd.endereco));
-      li.append(el('span', 'x', [dd.endereco ? '' : dd.cidade, dd.quartos && dd.quartos + ' quartos', dd.banheiros && dd.banheiros + ' banheiros', dd.tipo, dd.pets && 'pets: ' + dd.pets].filter(Boolean).join(' · ')));
-      const f = el('span', 'f mono', canal(c) + (c.orcamento ? ' · US$ ' + c.orcamento.valor : '') + (c.etapa === 'agendado' ? ' · CONFIRMADO' : ' · EM CONFIRMAÇÃO'));
-      li.append(f); li.addEventListener('click', () => abrir(c.id)); ol.append(li);
+    ag.forEach(({ c, w }) => {
+      const dd = c.dados || {}, li = el('li', 'vis');
+      const q = el('div', 'q'); q.append(el('b', null, w.dia), el('span', null, w.hora || '—')); li.append(q);
+      const info = el('div', 'i');
+      info.append(el('span', 'n', nome(c)));
+      info.append(el('span', 'x', '📍 ' + (dd.endereco || dd.cidade || 'endereço a confirmar')));
+      info.append(el('span', 'x dim', [dd.quartos && dd.quartos + ' quartos', dd.tipo, dd.frequencia].filter(Boolean).join(' · ')));
+      li.append(info, el('span', 'v', c.orcamento ? 'US$ ' + c.orcamento.valor : ''));
+      li.addEventListener('click', () => abrir(c.id)); ol.append(li);
     });
   }
   function abrir(id) {
@@ -92,7 +104,7 @@
     $('dTitle').textContent = nome(c) + ' · ' + canal(c) + ' · ' + (LANG[c.idioma] || 'PT');
     const box = $('dChat'); box.innerHTML = '';
     const dd = c.dados || {};
-    const ficha = [['Nome', dd.nome], ['Telefone', c.canal === 'telefone' && fmtTel(c.telefone)], ['Cidade', dd.cidade], ['Quartos', dd.quartos], ['Banheiros', dd.banheiros], ['Tipo', dd.tipo], ['Frequência', dd.frequencia], ['Pets', dd.pets], ['Endereço', dd.endereco], ['Visita', [dd.data, dd.horario].filter(Boolean).join(' · ')], ['Orçamento', c.orcamento && 'US$ ' + c.orcamento.valor + ' · ' + c.orcamento.descricao], ['Etapa', ETAPA[c.etapa] || c.etapa]].filter(x => x[1]);
+    const ficha = [['Nome', dd.nome], ['Telefone', c.canal === 'telefone' && fmtTel(c.telefone)], ['Cidade', dd.cidade], ['Quartos', dd.quartos], ['Banheiros', dd.banheiros], ['Tipo', dd.tipo], ['Frequência', dd.frequencia], ['Pets', dd.pets], ['Endereço', dd.endereco], ['Visita', dd.data ? (q => q.dia + (q.hora ? ' · ' + q.hora : ''))(quando(dd)) : ''], ['Orçamento', c.orcamento && 'US$ ' + c.orcamento.valor + ' · ' + c.orcamento.descricao], ['Etapa', ETAPA[c.etapa] || c.etapa]].filter(x => x[1]);
     const fx = el('div', 'ficha'); fx.append(el('p', 'mono gold', 'FICHA DO LEAD'));
     ficha.forEach(([k, v]) => { const p = el('p'); p.append(el('b', null, k + ': '), document.createTextNode(v)); fx.append(p); });
     if (c.resumo) fx.append(el('p', 'r', c.resumo));

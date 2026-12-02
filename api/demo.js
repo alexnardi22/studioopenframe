@@ -72,7 +72,7 @@ Responda SOMENTE com JSON válido, sem texto fora dele:
  "orcamento": null ou {"valor": número em US$ por visita, "descricao": "curta, em português"},
  "alerta": null ou {"tipo": "autorizacao|orcamento_especial|fora_da_area|reclamacao|duvida", "o_que_aconteceu": "em português, 1 frase", "o_que_ja_fiz": "em português, 1 frase", "decisao": "pergunta objetiva para a Marina, em português"},
  "resumo_pt": "resumo da conversa até agora em português, 1 a 2 frases, para a Marina"}
-Em "dados", preencha só o que o cliente informou (mantenha o que já sabia). "alerta" só quando surgir uma situação nova que precisa da Marina.`;
+Em "dados", preencha só o que o cliente informou (mantenha o que já sabia); "data" sempre no formato AAAA-MM-DD e "horario" no formato HH:MM (24h). "alerta" só quando surgir uma situação nova que precisa da Marina.`;
 
 async function chamarIA(messages) {
   if (!process.env.ANTHROPIC_API_KEY) throw Object.assign(new Error('ia_setup'), { code: 'ia_setup' });

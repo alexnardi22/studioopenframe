@@ -70,6 +70,32 @@ module.exports = async (req, res) => {
       await pipeline([['SET', 'mapa:' + r.mapa.slug, JSON.stringify(r.mapa)], ['ZADD', 'mapas', Date.now(), r.mapa.slug], ['SET', 'cr:' + w, JSON.stringify(insc)]]);
       return res.status(200).json({ ok: true, slug: r.mapa.slug, mapa: r.mapa, logo: insc.logo || '' });
     }
+    const enviarReq = (req.query && req.query.lista === 'enviar') || /[?&]lista=enviar\b/.test(req.url || '');
+    if (enviarReq && req.method === 'POST') {
+      if (!process.env.RESEND_API_KEY) return res.status(503).json({ ok: false, error: 'email_setup' });
+      const b = readBody(req);
+      const nums = (await pipeline([['ZREVRANGE', 'contagem_inscritos', 0, 999]]))[0] || [];
+      const vals = nums.length ? ((await pipeline([['MGET', ...nums.map(n => 'cr:' + n)]]))[0] || []) : [];
+      const todos = vals.map(v => { try { return JSON.parse(v); } catch (_) { return null; } }).filter(Boolean);
+      let alvo;
+      if (b.teste) { const um = todos.find(x => x.mapa_slug); if (!um) return res.status(409).json({ ok: false, error: 'sem_mapa' }); alvo = [Object.assign({}, um, { email: String(b.teste).trim().toLowerCase(), _teste: true })]; }
+      else if (b.todos) alvo = todos.filter(x => x.mapa_slug && x.email && (b.reenviar || !x.email_mapa_em));
+      else { const w = String(b.whatsapp || '').replace(/\D/g, ''); alvo = todos.filter(x => x.whatsapp === w); }
+      if (!alvo.length) return res.status(200).json({ ok: true, enviados: 0, erros: [] });
+      if (!b.teste) await pipeline([['SET', 'mapas:liberados', '1']]);
+      const origin = 'https://studioopenframe.com', enviados = [], erros = [], t0 = Date.now();
+      for (const x of alvo) {
+        if (Date.now() - t0 > 50000) { erros.push({ email: x.email, erro: 'tempo esgotado, clique de novo para continuar' }); continue; }
+        if (!x.mapa_slug) { erros.push({ email: x.email, erro: 'sem mapa' }); continue; }
+        const r = await emailMapa(x, origin + '/qdn/' + x.mapa_slug);
+        if (r.ok) {
+          enviados.push(x.email);
+          if (!x._teste) { x.email_mapa_em = new Date().toISOString(); await pipeline([['SET', 'cr:' + x.whatsapp, JSON.stringify(x)]]); }
+        } else erros.push({ email: x.email, erro: r.erro });
+        await new Promise(z => setTimeout(z, 550));
+      }
+      return res.status(200).json({ ok: true, enviados: enviados.length, erros });
+    }
     const logoReq = (req.query && req.query.lista === 'logo') || /[?&]lista=logo\b/.test(req.url || '');
     if (logoReq && req.method === 'POST') {
       const b = readBody(req);
@@ -184,6 +210,21 @@ module.exports = async (req, res) => {
 };
 
 // ───── Mapa da Missão: valida e limpa o JSON importado no Painel ─────
+const escH = v => String(v == null ? '' : v).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+async function emailMapa(x, link) {
+  const primeiro = escH(String(x.nome || '').trim().split(/\s+/)[0] || '');
+  const empresa = escH(x.empresa || 'sua empresa');
+  const assunto = `${primeiro ? primeiro + ', o' : 'O'} Mapa da Missão da ${x.empresa || 'sua empresa'} está pronto`;
+  const html = `<div style="background:#06070A;padding:28px 12px;font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif"><table role="presentation" width="100%" style="max-width:560px;margin:0 auto;background:#0E1016;border:1px solid #2a2c33;border-radius:14px;overflow:hidden"><tr><td style="padding:26px 28px 8px"><div style="font-size:12px;letter-spacing:.22em;color:#E3B171">STUDIO OPENFRAME · CONTAGEM REGRESSIVA</div><div style="font-size:28px;line-height:1.15;font-weight:700;color:#F2F2F0;margin-top:12px">O Mapa da Missão da ${empresa} está pronto.</div></td></tr><tr><td style="padding:10px 28px 6px;color:#C9C9C4;font-size:16px;line-height:1.6"><p style="margin:0 0 14px">Olá${primeiro ? ', ' + primeiro : ''}!</p><p style="margin:0 0 14px">Obrigado por estar com a gente na Contagem Regressiva. Como prometido, preparamos o <b style="color:#F2F2F0">Mapa da Missão da ${empresa}</b>: um raio-x de onde a operação consome o seu tempo e do primeiro trabalho que a OpenFrame pode assumir por você.</p><p style="margin:0 0 22px">Você não nasceu para ser mais um. Nasceu para criar, e a sua empresa pode trabalhar para isso.</p><p style="margin:0 0 24px"><a href="${link}" style="display:inline-block;background:#E3B171;color:#06070A;text-decoration:none;font-weight:700;padding:14px 22px;border-radius:999px">Abrir o meu Mapa da Missão →</a></p><p style="margin:0 0 14px;font-size:14px;color:#8A8F98">Ou copie o link: <a href="${link}" style="color:#7DB4EE">${link}</a></p><p style="margin:18px 0 0">Quer conversar sobre o primeiro passo? É só responder este e-mail.</p><p style="margin:18px 0 4px;color:#F2F2F0"><b>Alexandre e Jane Nardi</b></p><p style="margin:0;font-size:14px;color:#8A8F98">Fundadores · Studio OpenFrame · studioopenframe.com</p></td></tr><tr><td style="padding:18px 28px;font-size:12px;color:#6b6f78;border-top:1px solid #1d1f25">Você recebeu este e-mail porque se inscreveu na Contagem Regressiva do QDN Business.</td></tr></table></div>`;
+  const body = { from: process.env.RESEND_FROM_MAPA || 'Alexandre Nardi · Studio OpenFrame <openframe@iamserve.app>', to: [x.email], subject: assunto, html };
+  if (process.env.MAPA_REPLY_TO) body.reply_to = process.env.MAPA_REPLY_TO;
+  try {
+    const r = await fetch('https://api.resend.com/emails', { method: 'POST', headers: { Authorization: 'Bearer ' + process.env.RESEND_API_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const d = await r.json().catch(() => ({}));
+    return r.ok ? { ok: true } : { ok: false, erro: r.status + ' ' + (d.message || '') };
+  } catch (e) { return { ok: false, erro: String(e.message || e) }; }
+}
+
 const AUTON = ['sozinho', 'autoriza', 'voce'];
 const TIPOS_DIA = ['concluido', 'andamento', 'decisao', 'bloqueado', 'nao_verificado'];
 const txt = (v, n) => String(v == null ? '' : v).replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, n);

@@ -313,13 +313,16 @@
     const r = await fetch(API + '?lista=cr', { headers: { Authorization: 'Bearer ' + (senha || '') } });
     const d = await r.json().catch(() => ({}));
     if (!r.ok) { const e = new Error(d.error || r.status); e.status = r.status; e.data = d; throw e; }
-    listaCR = d.lista || []; iaOk = !!d.ia; renderCR();
+    listaCR = d.lista || []; iaOk = !!d.ia; ligarEnvioTodos(); renderCR();
   }
   function renderCR() {
     $('#crcount').textContent = listaCR.length; $('#crtotal').textContent = listaCR.length;
     $('#crempty').hidden = listaCR.length > 0;
     $('#crai').hidden = iaOk;
     const pend = listaCR.filter(w => !w.mapa_slug).length;
+    const prontos = listaCR.filter(w => w.mapa_slug && w.email && !w.email_mapa_em).length;
+    if (!$('#crsend').dataset.armed && !enviandoTodos) $('#crsend').textContent = prontos ? `ENVIAR MAPAS POR E-MAIL (${prontos})` : 'TODOS OS MAPAS ENVIADOS';
+    $('#crsend').disabled = !prontos || enviandoTodos;
     $('#crgen').textContent = pend ? `GERAR MAPAS PENDENTES (${pend})` : 'TODOS OS MAPAS GERADOS'; $('#crgen').disabled = !pend || !iaOk || gerando;
     const cnt = {}; listaCR.forEach(w => (w.perdas || []).forEach(p => cnt[p] = (cnt[p] || 0) + 1));
     const st = $('#crstats'); st.innerHTML = '';
@@ -337,7 +340,7 @@
         <div class="cr-tags"></div>
         <div class="cr-map"><span class="st"></span><input type="text" class="ori" placeholder="Orientação para a IA (opcional). Ex.: foque no atendimento de orçamentos" maxlength="600"><button type="button" class="btn btn-gold sm gen">GERAR MAPA</button><a class="btn btn-line sm ver" target="_blank" rel="opener" hidden>VER MAPA</a></div>
         <div class="cr-map cr-logo" hidden><span class="st lst"></span><label class="btn btn-line sm">ENVIAR LOGO<input type="file" accept="image/png,image/jpeg,image/webp" class="sr lfile"></label><button type="button" class="btn btn-line sm lbusca">BUSCAR NO SITE/INSTAGRAM</button><button type="button" class="btn btn-line sm lrem" hidden>TIRAR LOGO</button></div>
-        <div class="l10-actions"><a class="btn btn-line sm wa" target="_blank" rel="noopener">WHATSAPP</a><a class="btn btn-line sm em">E-MAIL</a><button type="button" class="btn btn-danger sm del">REMOVER</button></div>`;
+        <div class="l10-actions"><a class="btn btn-line sm wa" target="_blank" rel="noopener">WHATSAPP</a><a class="btn btn-line sm em">E-MAIL</a><button type="button" class="btn btn-gold sm envia">ENVIAR MAPA POR E-MAIL</button><button type="button" class="btn btn-danger sm del">REMOVER</button></div>`;
       li.querySelector('.l10-when').textContent = ago(Date.parse(w.created_at));
       li.querySelector('.l10-name').textContent = `${w.empresa}`;
       const meta = li.querySelector('.l10-meta'); meta.textContent = `${w.nome} · ${w.ramo} `;
@@ -392,6 +395,19 @@
         catch (_) { logoJobs[w.whatsapp] = 'LOGO · NÃO CONSEGUI LER ESSA IMAGEM'; renderCR(); }
       });
       gen.addEventListener('click', () => gerarMapa(w, li.querySelector('.ori').value));
+      const envia = li.querySelector('.envia');
+      envia.hidden = !w.mapa_slug;
+      if (envioJobs[w.whatsapp]) { envia.textContent = envioJobs[w.whatsapp]; envia.disabled = true; }
+      else envia.textContent = w.email_mapa_em ? 'REENVIAR · ENVIADO ' + ago(Date.parse(w.email_mapa_em)).toUpperCase() : 'ENVIAR MAPA POR E-MAIL';
+      envia.addEventListener('click', async () => {
+        if (envia.dataset.armed !== '1') { envia.dataset.armed = '1'; envia.textContent = 'CONFIRMAR ENVIO PARA ' + w.email; setTimeout(() => { envia.dataset.armed = ''; renderCR(); }, 5000); return; }
+        envioJobs[w.whatsapp] = 'ENVIANDO…'; renderCR();
+        const r = await fetch(API + '?lista=enviar', { method: 'POST', headers: { Authorization: 'Bearer ' + senha, 'Content-Type': 'application/json' }, body: JSON.stringify({ whatsapp: w.whatsapp }) }).catch(() => null);
+        const d = r ? await r.json().catch(() => ({})) : {};
+        if (d.ok && d.enviados) { w.email_mapa_em = new Date().toISOString(); delete envioJobs[w.whatsapp]; }
+        else { envioJobs[w.whatsapp] = 'NÃO ENVIOU: ' + ((d.erros && d.erros[0] && d.erros[0].erro) || d.error || 'erro'); setTimeout(() => { delete envioJobs[w.whatsapp]; renderCR(); }, 8000); }
+        renderCR();
+      });
       const del = li.querySelector('.del');
       del.addEventListener('click', async () => {
         if (del.dataset.armed !== '1') { del.dataset.armed = '1'; del.textContent = 'CONFIRMAR REMOÇÃO'; setTimeout(() => { del.dataset.armed = ''; del.textContent = 'REMOVER'; }, 4000); return; }
@@ -401,7 +417,28 @@
       ol.append(li);
     });
   }
-  const jobs = {}, logoJobs = {}; let gerando = false;
+  const jobs = {}, logoJobs = {}, envioJobs = {}; let gerando = false, enviandoTodos = false;
+  document.addEventListener('DOMContentLoaded', () => {});
+  function ligarEnvioTodos() {
+    const b = $('#crsend'); if (!b || b.dataset.ligado) return; b.dataset.ligado = '1';
+    b.addEventListener('click', async () => {
+      const n = listaCR.filter(w => w.mapa_slug && w.email && !w.email_mapa_em).length;
+      if (b.dataset.armed !== '1') { b.dataset.armed = '1'; b.textContent = `CONFIRMAR: ENVIAR ${n} E-MAILS E LIBERAR OS MAPAS`; setTimeout(() => { b.dataset.armed = ''; renderCR(); }, 6000); return; }
+      b.dataset.armed = ''; enviandoTodos = true; b.textContent = 'ENVIANDO…'; b.disabled = true;
+      const msg = $('#crsendmsg'); msg.hidden = false; msg.textContent = 'Enviando os e-mails…';
+      let total = 0, erros = [];
+      for (let volta = 0; volta < 6; volta++) {
+        const r = await fetch(API + '?lista=enviar', { method: 'POST', headers: { Authorization: 'Bearer ' + senha, 'Content-Type': 'application/json' }, body: JSON.stringify({ todos: true }) }).catch(() => null);
+        const d = r ? await r.json().catch(() => ({})) : {};
+        if (!d.ok) { erros.push(d.error || 'erro'); break; }
+        total += d.enviados || 0; erros = (d.erros || []).filter(e => !/tempo esgotado/.test(e.erro));
+        if (!(d.erros || []).some(e => /tempo esgotado/.test(e.erro))) break;
+      }
+      enviandoTodos = false;
+      msg.textContent = `✓ ${total} e-mail(s) enviado(s)` + (erros.length ? ` · ${erros.length} com erro: ` + erros.map(e => (e.email || '') + ' ' + (e.erro || e)).join(' | ') : '') + ' · Mapas liberados.';
+      await loadCR();
+    });
+  }
   function reduzirImagem(file) {
     return new Promise((ok, fail) => {
       const img = new Image(), url = URL.createObjectURL(file);

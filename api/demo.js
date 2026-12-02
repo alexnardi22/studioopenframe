@@ -377,7 +377,7 @@ module.exports = async (req, res) => {
     }
 
     // ───── Centro de Controle (senha) ─────
-    if (['painel', 'decidir', 'reset', 'sync', 'tnx', 'religar', 'smsteste'].includes(acao)) {
+    if (['painel', 'decidir', 'reset', 'sync', 'tnx', 'religar', 'smsteste', 'reenviar'].includes(acao)) {
       if (!senhaOk(req)) {
         const lk = 'rl:painel:' + h16(clientIp(req));
         const [f] = await pipeline([['INCR', lk]]); if (f === 1) await pipeline([['EXPIRE', lk, 900]]);
@@ -404,6 +404,18 @@ module.exports = async (req, res) => {
       if (acao === 'sync') {
         try { return res.status(200).json(await sincronizarTelefone()); }
         catch (e) { console.error('sync', e); await pipeline([['DEL', 'demo:tsync']]).catch(() => {}); return res.status(200).json({ ok: false, erro: String(e.message || e).slice(0, 300) }); }
+      }
+      if (req.method === 'POST' && acao === 'reenviar') {
+        const b = readBody(req);
+        const id = String(b.id || '').replace(/[^a-f0-9]/g, '').slice(0, 32);
+        const [raw] = await pipeline([['GET', 'demo:conv:' + id]]);
+        if (!raw) return res.status(404).json({ ok: false, error: 'not_found' });
+        const conv = JSON.parse(raw);
+        if (b.email) conv.dados = Object.assign(conv.dados || {}, { email: txt(b.email, 80) });
+        conv.email_enviado = null; conv.email_tentado = null;
+        const ev = await enviarEmail(conv);
+        await salvar(conv, ev ? [ev] : []);
+        return res.status(200).json({ ok: !!(ev && ev.tipo === 'concluido'), ev });
       }
       if (req.method === 'POST' && acao === 'religar') {
         const b = readBody(req);

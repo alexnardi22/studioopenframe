@@ -382,6 +382,11 @@ module.exports = async (req, res) => {
         try {
           const num = await tnx('/v2/phone_numbers?' + new URLSearchParams({ 'filter[phone_number]': TNX_NUM }).toString());
           const info = num.data && num.data[0] ? { messaging_profile_id: num.data[0].messaging_profile_id, status: num.data[0].status } : null;
+          if (b.listar) {
+            const nums = await tnx('/v2/phone_numbers?page[size]=50');
+            const profs = await tnx('/v2/messaging_profiles?page[size]=50').catch(e => ({ erro: e.message }));
+            return res.status(200).json({ ok: true, nums: (nums.data || []).map(n => ({ n: n.phone_number, mp: n.messaging_profile_id, conn: n.connection_name })), profs: (profs.data || []).map(p => ({ id: p.id, name: p.name, enabled: p.enabled })) });
+          }
           if (!b.to) return res.status(200).json({ ok: true, info });
           const m = await tnx('/v2/messages', { method: 'POST', body: JSON.stringify({ from: TNX_NUM, to: String(b.to), text: txt(b.text, 600) }) });
           return res.status(200).json({ ok: true, info, msg: m.data && { id: m.data.id, to: m.data.to, errors: m.data.errors } });

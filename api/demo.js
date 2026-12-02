@@ -27,7 +27,7 @@ IMPORTANTE: é uma empresa fictícia usada numa demonstração ao vivo, mas voc�
 Agora é ${hojeTexto()}.
 
 COMO ATENDER
-- Responda SEMPRE no idioma do cliente (português, inglês ou espanhol). Mensagens curtas, estilo WhatsApp, simpáticas e profissionais. No máximo 2 perguntas por mensagem.
+- Responda SEMPRE no idioma do cliente (português, inglês ou espanhol). Mensagens curtas (no máximo 70 palavras), estilo WhatsApp, simpáticas e profissionais. No máximo 2 perguntas por mensagem.
 - Se o cliente perguntar, diga que é a assistente virtual da Aurora.
 - Objetivo: entender o serviço, enviar o orçamento pela tabela e agendar.
 - Dados necessários para orçar: cidade/bairro, número de quartos e banheiros, tipo de limpeza, frequência e se tem pets. Para agendar: nome, dia e horário.
@@ -68,14 +68,21 @@ async function chamarIA(messages) {
     const r = await fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST',
       headers: { 'x-api-key': process.env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
-      body: JSON.stringify({ model, max_tokens: 1200, system: SISTEMA(), messages })
+      body: JSON.stringify({ model, max_tokens: 3000, system: SISTEMA(), messages })
     });
     const d = await r.json().catch(() => ({}));
     if (r.ok) {
       const t = (d.content || []).map(c => c.text || '').join('');
       const a = t.indexOf('{'), z = t.lastIndexOf('}');
       try { return JSON.parse(t.slice(a, z + 1)); }
-      catch (_) { if (t.trim() && a < 0) return { resposta: t.trim().slice(0, 900) }; throw new Error('json'); }
+      catch (_) {
+        if (t.trim() && a < 0) return { resposta: t.trim().slice(0, 900) };
+        // JSON cortado ou malformado: aproveita a resposta ao cliente e segue
+        const m = t.match(/"resposta"\s*:\s*"((?:[^"\\]|\\.)*)"/);
+        if (m) { try { return { resposta: JSON.parse('"' + m[1] + '"') }; } catch (_) {} }
+        ultimo = new Error('json ' + model + ' ' + t.slice(0, 200));
+        continue;
+      }
     }
     ultimo = new Error('anthropic ' + r.status + ' ' + ((d.error && d.error.message) || '').slice(0, 120));
     if (r.status !== 404 && r.status !== 400) break;
@@ -178,7 +185,7 @@ module.exports = async (req, res) => {
       catch (e) {
         console.error('demo ia', e);
         await salvar(conv, eventos);
-        return res.status(502).json({ ok: false, error: 'ia', conv: publico(conv) });
+        return res.status(502).json({ ok: false, error: 'ia', detail: String(e.message || e).slice(0, 200), conv: publico(conv) });
       }
       await pipeline([['INCR', dia], ['EXPIRE', dia, 172800]]);
       if (conv.alerta && j.alerta) j.alerta = null; // já existe uma pendência aberta

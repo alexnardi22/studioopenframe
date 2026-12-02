@@ -120,3 +120,5 @@ fieldset{border:0;padding:0;margin:0}legend{font-size:13px;font-weight:600;color
 .r.on{opacity:1;transform:none}.d1{transition-delay:.12s}.d2{transition-delay:.24s}.d3{transition-delay:.36s}
 @media (prefers-reduced-motion:reduce){.r{opacity:1;transform:none}.hero-vid,.final-vid,.mq,.gc{animation:none}}
 body{overflow-x:hidden}
+.lang{display:flex;border:1px solid currentColor;border-radius:999px;overflow:hidden;margin-left:auto;margin-right:12px}.lang button{all:unset;cursor:pointer;font:600 13px var(--sans);padding:7px 12px;letter-spacing:.06em;opacity:.65}.lang button.on{background:var(--gold);color:var(--navy);opacity:1}
+@media (max-width:520px){.nav .tel{display:none}}

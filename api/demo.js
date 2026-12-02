@@ -371,7 +371,7 @@ module.exports = async (req, res) => {
           }
           const b = readBody(req);
           const body = {};
-          ['instructions', 'greeting', 'dynamic_variables', 'transcription', 'voice_settings', 'telephony_settings'].forEach(k => { if (b[k] !== undefined) body[k] = b[k]; });
+          ['instructions', 'greeting', 'dynamic_variables', 'transcription', 'voice_settings', 'telephony_settings', 'interruption_settings'].forEach(k => { if (b[k] !== undefined) body[k] = b[k]; });
           const a = await tnx('/v2/ai/assistants/' + TNX_ASSIST, { method: 'POST', body: JSON.stringify(body) });
           return res.status(200).json({ ok: true, assistente: a });
         } catch (e) { return res.status(200).json({ ok: false, erro: String(e.message || e).slice(0, 600) }); }

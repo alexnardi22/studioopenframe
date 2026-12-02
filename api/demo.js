@@ -356,11 +356,11 @@ module.exports = async (req, res) => {
       let conv, novo = false;
       const id = String(b.id || '').replace(/[^a-f0-9]/g, '').slice(0, 32);
       if (id) { const [raw] = await pipeline([['GET', 'demo:conv:' + id]]); if (raw) conv = JSON.parse(raw); }
-      if (!conv) { conv = { id: crypto.randomBytes(12).toString('hex'), criado: Date.now(), msgs: [], etapa: 'qualificando', dados: {}, idioma: 'pt' }; novo = true; }
+      if (!conv) { conv = { id: crypto.randomBytes(12).toString('hex'), criado: Date.now(), msgs: [], etapa: 'qualificando', dados: {}, idioma: 'pt', canal: b.canal === 'site' ? 'site' : 'chat' }; novo = true; }
       if (conv.msgs.filter(m => m.de === 'cliente').length >= 30) return res.status(429).json({ ok: false, error: 'longa' });
       conv.msgs.push({ de: 'cliente', txt: texto, em: Date.now() });
 
-      const eventos = novo ? [{ tipo: 'andamento', texto: 'Novo cliente iniciou uma conversa' }] : [];
+      const eventos = novo ? [{ tipo: 'andamento', texto: conv.canal === 'site' ? '🌐 Novo lead pelo site (calculadora de preço)' : 'Novo cliente iniciou uma conversa' }] : [];
       // aguardando a Marina: a IA responde, mas sem decidir a exceção
       let j;
       try { j = await chamarIA(paraIA(conv)); }

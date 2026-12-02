@@ -77,7 +77,7 @@
       ]
     },
     {
-      "source": "/demo(.*)",
+      "source": "/(demo|aurora)(.*)",
       "headers": [
         {
           "key": "X-Robots-Tag",

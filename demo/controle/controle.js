@@ -21,7 +21,7 @@
     const dt = new Date(y, m - 1, d);
     return { dia: DS[dt.getDay()] + ', ' + String(d).padStart(2, '0') + '/' + String(m).padStart(2, '0'), hora, ord: dt.getTime() + (parseInt(hora) || 0) * 36e5 };
   }
-  const canal = c => c.canal === 'telefone' ? '📞 TELEFONE' : '💬 CHAT';
+  const canal = c => c.canal === 'telefone' ? '📞 TELEFONE' : c.canal === 'site' ? '🌐 SITE' : '💬 CHAT';
   let data = { convs: [] }, last = {}, timer, decidindo = {};
 
   function setK(id, v) { const e = $(id); if (e.textContent !== String(v)) { e.textContent = v; e.parentElement.classList.remove('bump'); void e.offsetWidth; e.parentElement.classList.add('bump'); } }
